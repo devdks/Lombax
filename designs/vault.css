@@ -59,3 +59,6 @@
 .graft-plate { margin-top: 22px; background: #eae5d2; color: #333629; }
 .graft-plate img { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; }
 .graft-plate::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg,#eae5d2 1%,#eae5d280 21%,transparent 46%); }
+.braidwater-plate { margin-top: 22px; background: #0b2831; color: #eff6dc; }
+.braidwater-plate img { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2; object-fit: cover; }
+.braidwater-plate::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg,#092732de,transparent 47%,#09273240); }

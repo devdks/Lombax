@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en" data-type="software">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="page-type" content="software" />
+    <meta name="site-kind" content="software" />
+    <meta name="theme-color" content="#102938" />
+    <meta
+      name="description"
+      content="Trace the years your family shared, cross into a partner’s family, and grow a tidal mangrove from two lives."
+    />
+    <title>Braidwater — Family currents</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body data-world="water">
+    <a class="skip" href="#years">Skip to year</a>
+    <header>
+      <a class="brand" href="../" aria-label="Braidwater, back to vault"
+        ><svg viewBox="0 0 42 32" aria-hidden="true">
+          <path
+            d="M1 23Q10 21 15 10T33 4M1 28Q14 27 20 14T40 8M2 17Q11 13 13 6M16 26Q27 24 31 17T41 12"
+          /></svg
+        >braidwater<span>↗ Vault</span></a
+      >
+      <nav aria-label="Landscape">
+        <button id="waterMode" aria-pressed="true">Currents <sup>2D</sup></button
+        ><b aria-hidden="true">∿</b
+        ><button id="woodMode" aria-pressed="false">Mangroves <sup>3D</sup></button>
+      </nav>
+      <button id="directory" class="plain">Family book <span>≡</span></button>
+    </header>
+    <main>
+      <div class="heading">
+        <div>
+          <h1>
+            <button id="familyPick" aria-label="Choose family">
+              <span id="familyName"></span>
+              <span class="chevron" aria-hidden="true">⌄</span>
+            </button>
+          </h1>
+          <p id="worldTitle"></p>
+        </div>
+        <button id="add" class="add"><span aria-hidden="true">＋</span> Add kin</button>
+      </div>
+      <section id="field" aria-label="Family landscape">
+        <canvas id="water" aria-hidden="true"></canvas
+        ><canvas id="wood" aria-hidden="true" hidden></canvas>
+        <div id="labels"></div>
+        <div id="yearNeedle" aria-hidden="true"><i></i></div>
+      </section>
+      <section id="waterFoot" class="instrument" aria-label="Explore a year">
+        <div class="reading">
+          <output id="date" for="years"></output><button id="alive"></button>
+        </div>
+        <div class="rail">
+          <label for="years">Trace a year</label><input id="years" type="range" step="1" />
+          <div id="ticks" aria-hidden="true"></div>
+        </div>
+      </section>
+      <section id="woodFoot" class="instrument" aria-label="Explore the mangroves" hidden>
+        <div class="orbit">
+          <button id="left" aria-label="Turn left">↶</button><span>Turn the tidepool</span
+          ><button id="right" aria-label="Turn right">↷</button>
+        </div>
+        <button id="grow">Replay the fall <span>⤓</span></button>
+      </section>
+    </main>
+    <footer>
+      <button id="anchor"></button><button id="more" hidden>More currents ↝</button
+      ><button id="union" hidden>Change partner ⇄</button><span id="hint"></span>
+    </footer>
+    <dialog id="dialog">
+      <button id="close" aria-label="Close">×</button>
+      <div id="content"></div>
+    </dialog>
+    <output id="status" role="status" aria-live="polite"></output>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
