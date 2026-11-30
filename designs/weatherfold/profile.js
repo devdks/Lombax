@@ -49,10 +49,16 @@ export function makeProfile(canvas, onPin) {
         ? '#cb9567'
         : id === 'mangrove'
           ? '#758369'
-          : p < 0.4 || state.frost > 0.45
+          : p < 0.4
             ? '#dce2d9'
             : '#919573',
     )
+    if (id === 'tundra' && state.frost > 0) {
+      ctx.save()
+      ctx.globalAlpha = state.frost
+      fillBelow(land, '#dce2d9')
+      ctx.restore()
+    }
     for (let i = 1; i < 7; i++)
       fillBelow(
         (x) => land(x) - i * 0.45 - 0.12 * Math.sin(x * 0.9 + i),
@@ -108,14 +114,14 @@ export function makeProfile(canvas, onPin) {
       const mangrove = id === 'mangrove',
         level = mangrove ? tideLevel(p) : -0.54 + 0.59 * p
       if (mangrove || p > 0.17) {
+        const ice = state.frost
         ctx.fillStyle = mangrove
           ? '#51978b'
-          : state.frost > 0.45
-            ? '#bad2da'
-            : '#7aa9b0'
+          : `rgb(${122 + 64 * ice}, ${169 + 41 * ice}, ${176 + 42 * ice})`
+        const waterline = sy(level)
         for (let px = 0; px < w; px += 2) {
           const base = sy(land((px - w / 2) / scale))
-          if (base > sy(level)) ctx.fillRect(px, sy(level), 2, base - sy(level))
+          if (base > waterline) ctx.fillRect(px, waterline, 2, base - waterline)
         }
       }
       if (mangrove) {

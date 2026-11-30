@@ -5,41 +5,80 @@ const smooth = (a, b, x) => {
   const t = clamp((x - a) / (b - a))
   return t * t * (3 - 2 * t)
 }
+const mix = (a, b, t) => a + (b - a) * t
+
+// Each biome samples a different sequence of bounded weather conditions.
+// The two frequencies keep the sequence from alternating in a short loop.
+function weather(day, phase) {
+  return (
+    0.5 +
+    0.32 * Math.sin(day * 1.71 + phase) +
+    0.18 * Math.sin(day * 0.77 + phase * 1.68)
+  )
+}
 
 // A repeatable field model. Seasonal thaw is a separate control from the
 // surface frost cycle, so a cold night never resets summer to spring.
 export function sampleDay(id, hours, preview, season) {
   const hour = hours % 24
+  const day = Math.floor(hours / 24)
   const dark = 1 - smooth(4.2, 7, hour) + smooth(17.7, 20.4, hour)
-  const fog = preview ?? clamp((hour - 4.5) / 4)
+  const fogWeather = weather(day, 1.58)
+  const density = preview === null ? mix(0.38, 1, fogWeather) : 1
+  const fogTime = preview === null ? hour - mix(0.28, -0.28, fogWeather) : hour
+  const fog = preview ?? clamp((fogTime - 4.5) / 4)
   const intake = plants.map(({ x }) => {
     const reach = 4.5 + (x + 10) / 5
-    const age = preview === null ? hour - reach : (frontAt(fog) - x) / 4
-    const blades = smooth(-0.35, 0.35, age) * (1 - smooth(0.65, 2.15, age))
-    const damp = smooth(0.16, 1.1, age) * (1 - smooth(1.7, 6.5, age))
-    const uptake = smooth(1, 3.8, age) * (1 - smooth(6.2, 10, age))
+    const age = preview === null ? fogTime - reach : (frontAt(fog) - x) / 4
+    const blades =
+      density * smooth(-0.35, 0.35, age) * (1 - smooth(0.65, 2.15, age))
+    const damp =
+      density *
+      smooth(0.16, 1.1, age) *
+      (1 - smooth(1.7, mix(5.4, 7.1, density), age))
+    const uptake = density * smooth(1, 3.8, age) * (1 - smooth(6.2, 10, age))
     return { blades, damp, uptake }
   })
   const flood = ((hour - 3.6) * Math.PI) / 6
-  const tide =
-    preview ?? 0.5 - 0.46 * Math.cos(flood) + 0.035 * Math.cos(flood / 2)
-  const frost = 1 - smooth(6.5, 11.8, hour) + smooth(18, 23, hour)
+  // Ease the high-water reach across midnight without stepping the waterline.
+  const tideDay = Math.floor((hours - 22) / 24)
+  const tideWeather = mix(
+    weather(tideDay, -0.55),
+    weather(tideDay + 1, -0.55),
+    smooth(22, 26, hours - tideDay * 24),
+  )
+  const tidePhase = (1 - Math.cos(flood)) / 2
+  const highWater = mix(0.77, 0.978, tideWeather) + 0.021 * Math.sin(flood / 2)
+  const tide = preview ?? mix(0.045, highWater, tidePhase)
+  // Evening and the following dawn belong to the same night.
+  const frostStrength = mix(0.43, 1, weather(day + Number(hour >= 12), 2.16))
+  const frost =
+    frostStrength *
+    (1 -
+      smooth(6.5, mix(9.5, 12.6, frostStrength), hour) +
+      smooth(18, 23, hour))
   return {
     hour,
     dark,
     intake,
     frost,
+    frostStrength,
+    density,
+    tidePhase,
+    highWater,
     progress: id === 'namib' ? fog : id === 'mangrove' ? tide : season,
     fogOpacity:
       preview === null
-        ? smooth(3.8, 4.75, hour) * (1 - smooth(7.7, 8.65, hour))
+        ? density *
+          smooth(3.8, 4.75, fogTime) *
+          (1 - smooth(7.7, mix(8.25, 8.85, density), fogTime))
         : 1 - smooth(0.91, 1, fog),
     ebb: preview === null && Math.sin(flood) < 0,
   }
 }
 
 export function observeDay(id, state, cut) {
-  const { progress: p, hour, frost, intake, ebb } = state
+  const { progress: p, hour, frost, frostStrength, intake, ebb } = state
   if (id === 'namib') {
     if (intake.some((tussock) => tussock.uptake > 0.22))
       return cut
@@ -54,7 +93,9 @@ export function observeDay(id, state, cut) {
     if (intake.some((tussock) => tussock.blades > 0.08))
       return [
         'Fog on the grass',
-        'Beads form on the blades, run down the stems and darken the sand.',
+        state.density > 0.75
+          ? 'Thick fog beads on the blades and soaks the sand beneath the grass.'
+          : 'A thinner fog leaves scattered beads and smaller damp patches.',
       ]
     if (hour >= 3.8 && hour < 5.3)
       return [
@@ -74,24 +115,28 @@ export function observeDay(id, state, cut) {
         'Low tide',
         'The mud is exposed. Juvenile fish gather in the creek.',
       ]
-    if (p > 0.8)
+    if (state.tidePhase > 0.85)
       return [
         'High tide',
-        'The school fans out beneath the flooded prop roots.',
+        state.highWater > 0.88
+          ? 'Water reaches farther up the bank and the school fans out beneath the roots.'
+          : 'The lower high tide leaves more mud exposed, and the school stays close to the creek.',
       ]
     return ebb
       ? ['Ebb tide', 'The fish retreat toward the creek as the shallows drain.']
       : ['Flood tide', 'Young fish follow the rising water toward the roots.']
   }
-  if (frost > 0.67)
+  if (frost > frostStrength * 0.67)
     return cut
       ? [
           'Frost above, peat below',
-          'The night cools the skin of the hollow. The deeper seasonal layers keep their shape.',
+          'Frost gathers at the surface. The deeper seasonal layers keep their shape.',
         ]
       : [
           'Night frost',
-          'A pale crust gathers around the hollow and across the grasses.',
+          frostStrength > 0.72
+            ? 'A broad white crust spreads around the hollow and lingers after sunrise.'
+            : 'A light dusting settles at the rim of the hollow and melts sooner in the morning.',
         ]
   if (frost > 0.16)
     return [
@@ -99,7 +144,10 @@ export function observeDay(id, state, cut) {
       'The pale surface changes first around the edge of the hollow.',
     ]
   if (p < 0.17)
-    return ['Spring snow', 'Snow still covers the hollow through the warmest part of the day.']
+    return [
+      'Spring snow',
+      'Snow still covers the hollow through the warmest part of the day.',
+    ]
   return cut
     ? [
         'Summer active layer',
