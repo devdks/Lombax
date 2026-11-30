@@ -1,6 +1,33 @@
 import { harvest, plants } from './transect.js'
 
 export const biomes = {
+  reef: {
+    title: ['Aquamarine', 'Shelf'],
+    region: 'Indo-Pacific reef shelf',
+    label: 'Coral reef',
+    start: 8.75,
+    intro:
+      'Watch plankton drift past the coral. Tap the shoal to send it diving for cover.',
+    action: 'Set the current',
+    from: 'Slack water',
+    to: 'Strong flow',
+    inspect: 'Open the reef shelf',
+    earth: '#163f4d',
+    accent: '#92e8dc',
+    source: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC12579945/',
+    note: 'Blue-green damselfish pick drifting zooplankton from the water near a coral shelter. The particles show the direction of the current and how much food is passing.',
+    status(p) {
+      return p < 0.33
+        ? [
+            'Slack water',
+            'Plankton barely drifts. The shoal keeps close to the coral heads.',
+          ]
+        : [
+            'In the feeding lane',
+            'The shoal faces the current and darts after passing plankton.',
+          ]
+    },
+  },
   jungle: {
     title: ['Rain', 'Ladder'],
     region: 'Bornean rainforest',
@@ -165,6 +192,12 @@ export const biomes = {
 
 const { sin, cos, exp, abs } = Math
 export function ground(id, x, z) {
+  if (id === 'reef') {
+    const shelf = 1 - exp(-((x - 1.2 * sin(z * 0.66)) ** 2) / 17)
+    const ridges =
+      0.35 * sin(x * 0.8 + z * 0.57) + 0.17 * cos(z * 2.5 - x * 0.48)
+    return -0.91 + shelf * (0.98 + ridges) + 0.15 * sin(x * 1.07 - z * 0.63)
+  }
   if (id === 'jungle') {
     const ravine = x - 1.45 * sin(z * 0.57) - 0.42 * z
     const ridge = 1 - exp((-ravine * ravine) / 8.2)

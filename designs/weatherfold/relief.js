@@ -10,6 +10,7 @@ import { plants, frontAt, clamp } from './transect.js'
 import { materials } from './materials.js'
 import { plantSite, roots, random, canopy } from './life.js'
 import { makeShower } from './shower.js'
+import { makeReefLife, reefShoal } from './reef.js'
 
 const halfWidth = 11,
   frontEdge = 5.3,
@@ -313,15 +314,14 @@ export function makeRelief(canvas, onPin) {
     const top = topography(id)
     topMesh = new T.Mesh(top, program.terrain)
     world.add(topMesh)
-    if (id !== 'namib') world.add(new T.Mesh(top, program.water))
+    if (waterLevels[id]) world.add(new T.Mesh(top, program.water))
     walls = [frontEdge, cutEdge].map(
       (z) => new T.Mesh(wall(id, z), program.face),
     )
     world.add(...walls)
-    waterFaces =
-      id === 'namib'
-        ? []
-        : [frontEdge, cutEdge].map((z) => tideWindow(id, z, program.uniforms))
+    waterFaces = waterLevels[id]
+      ? [frontEdge, cutEdge].map((z) => tideWindow(id, z, program.uniforms))
+      : []
     for (const face of waterFaces) world.add(face)
     program.uniforms.shade = {
       value: plantSite(world, id, clip, program.uniforms),
@@ -338,7 +338,9 @@ export function makeRelief(canvas, onPin) {
           ? school(world)
           : id === 'jungle'
             ? makeShower(world)
-            : () => {}
+            : id === 'reef'
+              ? makeReefLife(world)
+              : () => {}
     light(isNight)
     resize()
   }
@@ -394,7 +396,8 @@ export function makeRelief(canvas, onPin) {
     // every allowed angle. Keeping this envelope through a cut preserves scale.
     const bound = new T.Box2(),
       corner = new T.Vector3()
-    const crown = { mangrove: 4.65, namib: 4.05, jungle: 6.75 }[id] ?? 2.05
+    const crown =
+      { mangrove: 4.65, namib: 4.05, jungle: 6.75, reef: 3.6 }[id] ?? 2.05
     for (const x of [-halfWidth, halfWidth])
       for (const z of [-frontEdge, frontEdge]) {
         for (const y of [baseHeight, crown]) {
@@ -423,7 +426,7 @@ export function makeRelief(canvas, onPin) {
       if (touchAge > 3.6) touch.w = 0
     }
     program.uniforms.time.value = t
-    effects(state, t, cut, touch, scatter && !still)
+    effects(state, t, cut, touch, scatter && (!still || id === 'reef'))
     gust?.(touch, cut ? cutEdge : frontEdge)
     if (cut) drawRoots?.(state.intake, t)
     let x, z, y, label
@@ -443,6 +446,16 @@ export function makeRelief(canvas, onPin) {
       z = cut ? 0.26 : 0
       y = cut ? tideLevel(progress) - 0.35 : ground(id, x, 0) + 1.06
       label = cut ? 'Juvenile school' : 'Prop roots'
+    } else if (id === 'reef') {
+      const school = reefShoal(state)
+      x = cut ? 3 : school.x
+      z = cut ? cutEdge : school.z
+      y = cut ? ground(id, x, z) - 0.6 : school.y
+      label = cut
+        ? 'Carbonate rubble'
+        : state.feeding > 0.45
+          ? 'Feeding shoal'
+          : 'Coral shelter'
     } else if (id === 'jungle') {
       x = cut ? 0 : -4.1
       z = cut ? cutEdge : -1.1
@@ -475,6 +488,7 @@ export function makeRelief(canvas, onPin) {
     hit = new T.Vector3()
   const waterPlane = new T.Plane(new T.Vector3(0, 1, 0), 0)
   function disturb(u, v, still) {
+    const reefCenter = id === 'reef' ? reefShoal(state) : null
     let x =
         id === 'mangrove'
           ? schoolX(progress)
@@ -482,7 +496,7 @@ export function makeRelief(canvas, onPin) {
             ? -0.6
             : id === 'jungle'
               ? -4.1
-              : 0.3,
+              : (reefCenter?.x ?? 0.3),
       z = -0.05,
       wet = false
     const level = waterLevels[id] ? waterLevel(id, progress) : 0
@@ -525,7 +539,19 @@ export function makeRelief(canvas, onPin) {
                 ray.ray.origin.distanceTo(hit))
           )
         })
-      if (tree) {
+      const shoalHit =
+        reefCenter &&
+        ray.ray.distanceSqToPoint(
+          crownPoint.set(
+            reefCenter.x * world.scale.x,
+            reefCenter.y,
+            reefCenter.z,
+          ),
+        ) < 0.78
+      if (shoalHit) {
+        x = reefCenter.x
+        z = reefCenter.z
+      } else if (tree) {
         ;[x, z] = tree
         foliage = true
         wet = false
@@ -543,10 +569,15 @@ export function makeRelief(canvas, onPin) {
       } else return ''
     } else wet = hasWater && ground(id, x, z) < level
     scatter =
-      id === 'mangrove' && wet && Math.hypot(x - schoolX(progress), z) < 4
+      (id === 'mangrove' && wet && Math.hypot(x - schoolX(progress), z) < 4) ||
+      (id === 'reef' && Math.hypot(x - reefCenter.x, z - reefCenter.z) < 1.45)
     touchAge = 0
     program.uniforms.disturbance.value.set(x, z, still ? 0.6 : 0, 1)
     if (id === 'namib') return 'A gust ruffles the sand and nearby grass.'
+    if (id === 'reef')
+      return scatter
+        ? 'The fish dive into the coral, then return to the water above it.'
+        : 'A puff of sand drifts away in the current.'
     if (id === 'jungle')
       return foliage
         ? state.drip > 0.07 || state.rain > 0.07

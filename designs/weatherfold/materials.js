@@ -88,9 +88,20 @@ c=mix(c,c*vec3(.56,.71,.69),wet*.84);
 c+=vec3(.06,.055,.014)*band(h*6.5,.035);
 c+=vec3(.21,.18,.045)*echo(site.xz)*.5;
 `
+const reef = `
+float h=site.y;
+float shallow=smoothstep(-1.2,.6,h);
+vec3 c=mix(vec3(.155,.48,.49),vec3(.58,.73,.57),shallow);
+float grit=sin(x*9.+sin(z*4.)*.75)*cos(z*9.2-x*2.8);
+c+=.035*grit+.05*band(h*6.,.074);
+vec2 caustics=vec2(x,z)+vec2(sin(z*.9+time*.45),cos(x*.75-time*.38))*.58;
+float light=min(abs(sin(caustics.x*2.8+caustics.y*.7)),abs(sin(caustics.y*2.5-caustics.x*.9)));
+c+=vec3(.18,.27,.20)*(1.-smoothstep(.015,.15,light))*(.45+.55*shallow)*(1.-night*.82);
+c+=vec3(.20,.19,.08)*echo(site.xz)*.54;
+`
 
 export function materials(id) {
-  const tag = ['namib', 'mangrove', 'tundra', 'jungle'].indexOf(id)
+  const tag = ['namib', 'mangrove', 'tundra', 'jungle', 'reef'].indexOf(id)
   const [low, rise] = waterLevels[id] ?? [0, 0]
   const uniforms = {
     night: { value: 0 },
@@ -114,7 +125,7 @@ export function materials(id) {
     void main(){
       float x=site.x,z=site.z;
       if(z>edge)discard;
-      ${[sand, marsh, fell, forest][tag]}
+      ${[sand, marsh, fell, forest, reef][tag]}
       c*=mix(vec3(1.),texture2D(shade,clamp(site.xz/64.+.5,0.,1.)).rgb,.46);
       c+=(hash(floor(site.xz*88.))-.5)*.032;
       gl_FragColor=vec4(air(c),1.);
@@ -151,6 +162,10 @@ export function materials(id) {
         float litter=(1.-smoothstep(.05,.24,d))*(.28+.72*progress);
         c=mix(c,vec3(.20,.23,.115),litter);
         c+=.06*band(lay*2.1,.06)+.028*sin(lay*17.);
+      }else if(biome==4){
+        c=mix(vec3(.53,.63,.55),vec3(.22,.39,.41),smoothstep(.15,2.4,d));
+        float rubble=sin(x*13.+site.z*10.)*sin(d*21.+sin(x*6.));
+        c+=.12*smoothstep(.09,.85,rubble)+.044*sin(lay*15.)+lamina*.058;
       }else{
         float thaw=.14+progress*(1.28+.20*sin(x*.66));
         float ice=smoothstep(thaw,thaw+.045,d);

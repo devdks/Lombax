@@ -344,6 +344,123 @@ export function plantSite(parent, id, clip, weather) {
       }
     }
   }
+  function coral(x, z, size, style) {
+    const y = yAt(x, z)
+    shadow(x, z, size)
+    b.root(style === 'fan' ? [x, y, z] : null)
+    if (style === 'fan') {
+      const yaw = rng() * 2.1 - 0.8
+      const plane = (dx, dy) => [
+        x + Math.cos(yaw) * dx * size,
+        y + dy * size,
+        z + Math.sin(yaw) * dx * size,
+      ]
+      const red = pick(['#c36571', '#c98280', '#d18487', '#ad637f'])
+      for (let i = -6; i <= 6; i++) {
+        const spread = i * 0.14,
+          rise = 0.78 + (1 - Math.abs(spread)) * 0.52
+        b.join(
+          'stem',
+          plane(0, 0),
+          plane(spread * 0.54, rise * 0.48),
+          0.048 * size,
+          red,
+        )
+        b.join(
+          'stem',
+          plane(spread * 0.54, rise * 0.48),
+          plane(spread, rise),
+          0.037 * size,
+          red,
+        )
+        for (let j = 1; j < 5; j++) {
+          const t = j / 5
+          b.join(
+            'stem',
+            plane(spread * t, rise * t),
+            plane(spread * t + 0.16, rise * t + 0.16),
+            0.021 * size,
+            red,
+          )
+        }
+      }
+    } else if (style === 'table') {
+      const blue = pick(['#60a69c', '#7aaeb4', '#61988d'])
+      for (let i = 0; i < 8; i++) {
+        const angle = i * 2.4,
+          dx = Math.cos(angle) * size,
+          dz = Math.sin(angle) * size
+        b.join(
+          'stem',
+          [x, y, z],
+          [x + dx * 0.58, y + size * 0.72, z + dz * 0.58],
+          0.1 * size,
+          blue,
+        )
+        b.item(
+          'crown',
+          x + dx * 0.61,
+          y + size * 0.78,
+          z + dz * 0.61,
+          0.54 * size,
+          0.1 * size,
+          0.39 * size,
+          blue,
+          angle,
+        )
+      }
+    } else {
+      const peach = pick([
+        '#d98e74',
+        '#daaa7b',
+        '#d18581',
+        '#a96281',
+        '#f2b481',
+      ])
+      for (let i = 0; i < 10; i++) {
+        const angle = i * 2.4,
+          spread = (0.2 + rng() * 0.48) * size,
+          h = (0.52 + rng() * 0.75) * size
+        const dx = Math.cos(angle) * spread,
+          dz = Math.sin(angle) * spread
+        const joint = [x + dx * 0.76, y + h * 0.48, z + dz * 0.76]
+        const end = [x + dx, y + h, z + dz]
+        b.join(
+          'stem',
+          [x + dx * 0.13, y, z + dz * 0.13],
+          joint,
+          0.13 * size,
+          peach,
+        )
+        b.join('stem', joint, end, 0.087 * size, peach)
+        b.join(
+          'stem',
+          joint,
+          [end[0] + dz * 0.47, end[1] - 0.13 * size, end[2] - dx * 0.47],
+          0.061 * size,
+          peach,
+        )
+        b.item('head', ...end, 0.09 * size, 0.11 * size, 0.09 * size, '#f0bd99')
+      }
+    }
+  }
+  if (id === 'reef') {
+    for (const placement of [
+      [3.6, -0.8, 1.46, 'branch'],
+      [-3.5, -1.4, 1.18, 'table'],
+      [6.3, -2.7, 1.27, 'fan'],
+      [-6.9, 1, 1.25, 'fan'],
+      [8.2, 2.7, 1.21, 'branch'],
+      [-6.6, 3.25, 0.9, 'table'],
+    ])
+      coral(...placement)
+    for (let i = 0; i < 63; i++) {
+      const x = (rng() - 0.5) * 20,
+        z = (rng() - 0.5) * 9
+      if (Math.abs(x) > 2.4 && yAt(x, z) > -0.64)
+        coral(x, z, 0.22 + rng() * 0.6, pick(['branch', 'table', 'fan']))
+    }
+  }
   if (id === 'jungle') {
     canopy.forEach((tree) => rainforestTree(...tree))
     for (let i = 0; i < 47; i++) {
@@ -368,7 +485,11 @@ export function plantSite(parent, id, clip, weather) {
       [3.2, -0.3, 0.78],
       [5.3, 1, 0.63],
     ].forEach((p) => grass(...p, true))
-  for (let i = 0; id !== 'jungle' && i < (id === 'mangrove' ? 54 : 95); i++) {
+  for (
+    let i = 0;
+    id !== 'jungle' && id !== 'reef' && i < (id === 'mangrove' ? 54 : 95);
+    i++
+  ) {
     const x = (rng() - 0.5) * 20,
       z = (rng() - 0.5) * 9
     if (Math.abs(z) < 1.7 && Math.abs(x) < 8.5) continue

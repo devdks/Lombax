@@ -72,6 +72,12 @@ export function sampleDay(id, hours, preview, season) {
     mix(0.53, 1, storm) *
     smooth(0.85, 4.2, showerAge) *
     (1 - smooth(5.1, 9.85, showerAge))
+  const current =
+    preview ??
+    Math.sin(((hours - 7.8) * Math.PI) / 6) *
+      mix(0.61, 0.99, weather(hours / 24, 2.7))
+  const feeding =
+    smooth(0.22, 0.6, Math.abs(current)) * (preview === null ? 1 - dark : 1)
   return {
     hour,
     dark,
@@ -82,9 +88,14 @@ export function sampleDay(id, hours, preview, season) {
     tidePhase,
     highWater,
     rain,
+    current,
+    feeding,
     drip,
     showerAge,
-    progress: { namib: fog, mangrove: tide, jungle: runoff }[id] ?? season,
+    progress:
+      { namib: fog, mangrove: tide, jungle: runoff, reef: Math.abs(current) }[
+        id
+      ] ?? season,
     fogOpacity:
       preview === null
         ? density *
@@ -97,6 +108,27 @@ export function sampleDay(id, hours, preview, season) {
 
 export function observeDay(id, state, cut) {
   const { progress: p, hour, frost, frostStrength, intake, ebb } = state
+  if (id === 'reef') {
+    if (state.dark > 0.64)
+      return [
+        'Shelter after dark',
+        'The shoal drops into the lee of the coral while particles still drift past.',
+      ]
+    if (state.feeding > 0.45)
+      return [
+        'Feeding in the current',
+        'Damselfish hold near the shelter and dart out to intercept drifting plankton.',
+      ]
+    return cut
+      ? [
+          'Beneath the reef',
+          'Pale carbonate rubble forms the ledge beneath the living coral.',
+        ]
+      : [
+          'Between currents',
+          'The shoal hovers close to the branches as the flow slackens or turns.',
+        ]
+  }
   if (id === 'jungle') {
     if (state.rain > 0.14)
       return [
