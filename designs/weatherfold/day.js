@@ -19,7 +19,7 @@ function weather(day, phase) {
 
 // A repeatable field model. Seasonal thaw is a separate control from the
 // surface frost cycle, so a cold night never resets summer to spring.
-export function sampleDay(id, hours, preview, season) {
+export function sampleDay(id, hours, preview, season, reefLight = null) {
   const hour = hours % 24
   const day = Math.floor(hours / 24)
   const dark = 1 - smooth(4.2, 7, hour) + smooth(17.7, 20.4, hour)
@@ -72,12 +72,17 @@ export function sampleDay(id, hours, preview, season) {
     mix(0.53, 1, storm) *
     smooth(0.85, 4.2, showerAge) *
     (1 - smooth(5.1, 9.85, showerAge))
+  const frogs =
+    mix(0.76, 1, storm) *
+    smooth(2.55, 3.65, showerAge) *
+    (1 - smooth(6.8, 9.3, showerAge))
   const current =
     preview ??
     Math.sin(((hours - 7.8) * Math.PI) / 6) *
       mix(0.61, 0.99, weather(hours / 24, 2.7))
-  const feeding =
-    smooth(0.22, 0.6, Math.abs(current)) * (preview === null ? 1 - dark : 1)
+  const reefDark = reefLight ?? dark
+  const reefNight = smooth(0.48, 0.92, reefDark)
+  const feeding = smooth(0.22, 0.6, Math.abs(current)) * (1 - reefNight)
   return {
     hour,
     dark,
@@ -92,6 +97,8 @@ export function sampleDay(id, hours, preview, season) {
     feeding,
     drip,
     showerAge,
+    frogs,
+    reefNight,
     progress:
       { namib: fog, mangrove: tide, jungle: runoff, reef: Math.abs(current) }[
         id
@@ -109,10 +116,10 @@ export function sampleDay(id, hours, preview, season) {
 export function observeDay(id, state, cut) {
   const { progress: p, hour, frost, frostStrength, intake, ebb } = state
   if (id === 'reef') {
-    if (state.dark > 0.64)
+    if (state.reefNight > 0.38)
       return [
-        'Shelter after dark',
-        'The shoal drops into the lee of the coral while particles still drift past.',
+        'Night shift',
+        'Cardinalfish leave the coral to feed. Watch the spiny lobster cross the rubble below.',
       ]
     if (state.feeding > 0.45)
       return [
@@ -135,6 +142,16 @@ export function observeDay(id, state, cut) {
         'Afternoon shower',
         'The canopy catches rain while smaller drops pass through gaps in the leaves.',
       ]
+    if (state.frogs > 0.3)
+      return cut
+        ? [
+            'Calls above the ravine',
+            'Frogs gather along the wet banks while water drains through the cut channel.',
+          ]
+        : [
+            'After the rain',
+            'Frogs hop out onto the wet banks. Tap near one and it ducks back into cover.',
+          ]
     if (state.drip > 0.15)
       return [
         'Throughfall',

@@ -11,6 +11,7 @@ import { materials } from './materials.js'
 import { plantSite, roots, random, canopy } from './life.js'
 import { makeShower } from './shower.js'
 import { makeReefLife, reefShoal } from './reef.js'
+import { makeFrogs, makeNocturnalReef } from './fauna.js'
 
 const halfWidth = 11,
   frontEdge = 5.3,
@@ -276,6 +277,8 @@ export function makeRelief(canvas, onPin) {
     waterFaces,
     fans,
     effects,
+    wildlife,
+    animals = [],
     cut = false,
     progress = 0,
     state,
@@ -331,6 +334,13 @@ export function makeRelief(canvas, onPin) {
     drawRoots = id === 'namib' ? roots(fans) : null
     gust = id === 'namib' ? windblownSand(world) : null
     scatter = false
+    animals = []
+    wildlife =
+      id === 'jungle'
+        ? makeFrogs(world)
+        : id === 'reef'
+          ? makeNocturnalReef(world)
+          : null
     effects =
       id === 'namib'
         ? fogBank(world)
@@ -427,6 +437,7 @@ export function makeRelief(canvas, onPin) {
     }
     program.uniforms.time.value = t
     effects(state, t, cut, touch, scatter && (!still || id === 'reef'))
+    animals = wildlife?.(state, t, cut ? cutEdge : frontEdge, touch) ?? []
     gust?.(touch, cut ? cutEdge : frontEdge)
     if (cut) drawRoots?.(state.intake, t)
     let x, z, y, label
@@ -446,6 +457,12 @@ export function makeRelief(canvas, onPin) {
       z = cut ? 0.26 : 0
       y = cut ? tideLevel(progress) - 0.35 : ground(id, x, 0) + 1.06
       label = cut ? 'Juvenile school' : 'Prop roots'
+    } else if (!cut && animals.length) {
+      const lobster =
+        id === 'reef' && Math.floor(t / 5) % 2
+          ? animals.find((spot) => spot.name === 'Spiny lobster')
+          : null
+      ;({ x, y, z, name: label } = lobster ?? animals[0])
     } else if (id === 'reef') {
       const school = reefShoal(state)
       x = cut ? 3 : school.x
@@ -506,6 +523,7 @@ export function makeRelief(canvas, onPin) {
       z >= -frontEdge &&
       z <= (cut ? cutEdge : frontEdge)
     let foliage = id === 'jungle' && u === undefined
+    let animal = u === undefined ? animals[0] : null
     if (u !== undefined) {
       ray.setFromCamera(screen.set(u * 2 - 1, 1 - v * 2), camera)
       waterPlane.constant = -level
@@ -541,6 +559,7 @@ export function makeRelief(canvas, onPin) {
         })
       const shoalHit =
         reefCenter &&
+        state.reefNight < 0.4 &&
         ray.ray.distanceSqToPoint(
           crownPoint.set(
             reefCenter.x * world.scale.x,
@@ -548,7 +567,20 @@ export function makeRelief(canvas, onPin) {
             reefCenter.z,
           ),
         ) < 0.78
-      if (shoalHit) {
+      let nearest = 0.29
+      for (const spot of animals) {
+        const distance = ray.ray.distanceSqToPoint(
+          crownPoint.set(spot.x * world.scale.x, spot.y, spot.z),
+        )
+        if (distance >= nearest) continue
+        nearest = distance
+        animal = spot
+      }
+      if (animal) {
+        ;({ x, z } = animal)
+        foliage = false
+        wet = false
+      } else if (shoalHit) {
         x = reefCenter.x
         z = reefCenter.z
       } else if (tree) {
@@ -567,13 +599,27 @@ export function makeRelief(canvas, onPin) {
         x = face.point.x / world.scale.x
         z = face.point.z
       } else return ''
+    } else if (animal) {
+      ;({ x, z } = animal)
+      foliage = false
     } else wet = hasWater && ground(id, x, z) < level
+    if (!animal && !foliage)
+      animal = animals.find((spot) => Math.hypot(spot.x - x, spot.z - z) < 0.74)
     scatter =
       (id === 'mangrove' && wet && Math.hypot(x - schoolX(progress), z) < 4) ||
-      (id === 'reef' && Math.hypot(x - reefCenter.x, z - reefCenter.z) < 1.45)
+      (id === 'reef' &&
+        (!!animal ||
+          (state.reefNight < 0.4 &&
+            Math.hypot(x - reefCenter.x, z - reefCenter.z) < 1.45)))
     touchAge = 0
     program.uniforms.disturbance.value.set(x, z, still ? 0.6 : 0, 1)
     if (id === 'namib') return 'A gust ruffles the sand and nearby grass.'
+    if (animal?.name === 'Bank frog')
+      return 'The frog ducks into cover. Give it a moment to come back out.'
+    if (animal?.name === 'Cardinalfish')
+      return 'Cardinalfish drop toward the coral, then rise again.'
+    if (animal?.name === 'Spiny lobster')
+      return 'The lobster backs away, then carries on across the rubble.'
     if (id === 'reef')
       return scatter
         ? 'The fish dive into the coral, then return to the water above it.'

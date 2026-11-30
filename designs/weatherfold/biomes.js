@@ -7,7 +7,7 @@ export const biomes = {
     label: 'Coral reef',
     start: 8.75,
     intro:
-      'Watch plankton drift past the coral. Tap the shoal to send it diving for cover.',
+      'Follow the daytime shoal, then switch to Night view to see what comes out of the coral.',
     action: 'Set the current',
     from: 'Slack water',
     to: 'Strong flow',
@@ -15,18 +15,7 @@ export const biomes = {
     earth: '#163f4d',
     accent: '#92e8dc',
     source: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC12579945/',
-    note: 'Blue-green damselfish pick drifting zooplankton from the water near a coral shelter. The particles show the direction of the current and how much food is passing.',
-    status(p) {
-      return p < 0.33
-        ? [
-            'Slack water',
-            'Plankton barely drifts. The shoal keeps close to the coral heads.',
-          ]
-        : [
-            'In the feeding lane',
-            'The shoal faces the current and darts after passing plankton.',
-          ]
-    },
+    note: 'Blue-green damselfish feed in the daytime. At dusk they shelter, cardinalfish emerge to forage, and a spiny lobster walks across the rubble. Night view previews the change without advancing the clock.',
   },
   jungle: {
     title: ['Rain', 'Ladder'],
@@ -34,32 +23,16 @@ export const biomes = {
     label: 'Rainforest',
     start: 11.9,
     intro:
-      'Follow an afternoon shower from the canopy to the ravine. Tap the forest to shake off trapped rain.',
+      'Follow a shower into the ravine. Look for frogs along the banks once the rain eases.',
     action: 'Follow the shower',
     from: 'First rain',
-    to: 'Runoff',
+    to: 'After the rain',
     inspect: 'Open the ravine',
     earth: '#314537',
     accent: '#d5e69b',
     source:
       'https://www.sciencedirect.com/science/article/abs/pii/S0022169408000358',
-    note: 'Some rain passes directly through the canopy. Leaves catch some of the rest and release it as drips. In this relief the ravine keeps rising after the shower eases.',
-    status(p, cut) {
-      return p < 0.44
-        ? [
-            'Canopy catching rain',
-            'Rain collects on the upper leaves before the larger drops reach the forest floor.',
-          ]
-        : cut
-          ? [
-              'Runoff through the ravine',
-              'The channel is still rising as rain drains from the canopy.',
-            ]
-          : [
-              'Water below the leaves',
-              'Throughfall darkens the forest floor and gathers in the ravine.',
-            ]
-    },
+    note: 'The ravine keeps rising as rain drips from the canopy. In this relief, frogs call on the wet banks and retreat when disturbed. The shower slider lets you jump directly to the aftermath.',
   },
   namib: {
     title: ['Dune', 'Wick'],

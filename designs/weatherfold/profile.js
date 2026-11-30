@@ -1,6 +1,7 @@
 import { biomes, ground, waterLevel, schoolX } from './biomes.js'
 import { plants, frontAt } from './transect.js'
 import { reefShoal } from './reef.js'
+import { frogBanks } from './fauna.js'
 
 // An elevation profile of the same sites for devices without WebGL.
 export function makeProfile(canvas, onPin) {
@@ -210,6 +211,24 @@ export function makeProfile(canvas, onPin) {
             ctx.stroke()
           }
         }
+        if (state.frogs > 0.3) {
+          ctx.fillStyle = '#b5d981'
+          for (const [i, [x]] of frogBanks.entries()) {
+            if (state.frogs < 0.3 + i * 0.14) continue
+            const hop = Math.max(0, Math.sin(time * 3 + i)) ** 4 * 0.29
+            ctx.beginPath()
+            ctx.ellipse(
+              sx(x),
+              sy(land(x) + 0.14 + hop),
+              scale * 0.21,
+              scale * 0.13,
+              0,
+              0,
+              Math.PI * 2,
+            )
+            ctx.fill()
+          }
+        }
       } else if (reef) {
         const color = ['#d18581', '#f3b58f', '#7ac5b7']
         for (let i = 0; i < 16; i++) {
@@ -225,8 +244,11 @@ export function makeProfile(canvas, onPin) {
             ctx.stroke()
           }
         }
-        const center = reefShoal(state)
-        ctx.fillStyle = '#aef8dc'
+        const nocturnal = state.reefNight > 0.4
+        const center = nocturnal
+          ? { x: -3.1 + Math.sin(time * 0.48) * 1.1, y: 0.84 }
+          : reefShoal(state)
+        ctx.fillStyle = nocturnal ? '#e3a574' : '#aef8dc'
         const scatter = touch
           ? Math.sin(Math.PI * Math.min(1, (still ? 0.6 : touch.age) / 3.6))
           : 0
@@ -244,6 +266,28 @@ export function makeProfile(canvas, onPin) {
             Math.PI * 2,
           )
           ctx.fill()
+        }
+        if (state.reefNight > 0.6) {
+          const x = -1.9 + 1.65 * Math.sin(time * 0.47 + 0.4),
+            y = land(x)
+          ctx.fillStyle = '#e59779'
+          ctx.beginPath()
+          ctx.ellipse(
+            sx(x),
+            sy(y + 0.12),
+            scale * 0.34,
+            scale * 0.11,
+            0,
+            0,
+            Math.PI * 2,
+          )
+          ctx.fill()
+          ctx.strokeStyle = '#f7c995'
+          ctx.lineWidth = 1
+          ctx.beginPath()
+          ctx.moveTo(sx(x + 0.2), sy(y + 0.14))
+          ctx.lineTo(sx(x + 0.81), sy(y + 0.39))
+          ctx.stroke()
         }
       } else if (cut)
         fillBelow(
@@ -292,9 +336,13 @@ export function makeProfile(canvas, onPin) {
       return id === 'namib'
         ? 'Loose sand lifts and settles.'
         : id === 'jungle'
-          ? 'The forest profile shivers and settles.'
+          ? state.frogs > 0.3
+            ? 'The frogs pause, then come back out.'
+            : 'The forest profile shivers and settles.'
           : id === 'reef'
-            ? 'The fish duck toward shelter.'
+            ? state.reefNight > 0.4
+              ? 'Cardinalfish duck toward the coral.'
+              : 'The fish duck toward shelter.'
             : id === 'mangrove'
               ? 'A shiver crosses the creek profile.'
               : state.frost > 0.5

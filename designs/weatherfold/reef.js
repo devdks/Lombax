@@ -24,7 +24,7 @@ export function makeReefLife(parent) {
     color: '#53c1b6',
     emissive: '#194642',
   })
-  const shoal = Array.from({ length: 24 }, () => {
+  const shoal = Array.from({ length: 24 }, (_, i) => {
     const fish = new T.Group()
     const body = new T.Mesh(bodyShape, silver),
       tail = new T.Mesh(tailShape, tailColor)
@@ -35,6 +35,7 @@ export function makeReefLife(parent) {
     parent.add(fish)
     return {
       fish,
+      i,
       tail,
       dx: rng() - 0.5,
       dy: rng(),
@@ -64,7 +65,7 @@ export function makeReefLife(parent) {
     const retreat =
       scatter && touch.w ? Math.sin(Math.PI * clamp(touch.z / 3.6) ** 0.48) : 0
     const face = state.current >= 0 ? Math.PI : 0
-    for (const { fish, tail, dx, dy, dz, phase } of shoal) {
+    for (const { fish, i, tail, dx, dy, dz, phase } of shoal) {
       const active = state.feeding * (1 - retreat)
       const pulse = Math.sin(time * 2.5 + phase)
       const dart = Math.max(0, pulse) ** 9 * active * 0.42
@@ -78,7 +79,7 @@ export function makeReefLife(parent) {
         0.42 + active * (0.4 + dy * 1.38) + pulse * 0.13 - retreat * 0.44,
       )
       fish.position.set(x, y, z)
-      fish.visible = !cut || z < 0.2
+      fish.visible = state.reefNight < 0.3 + i * 0.028 && (!cut || z < 0.2)
       fish.rotation.y = face + Math.sin(time * 1.1 + phase) * 0.37
       tail.rotation.y = Math.sin(time * 15 + phase) * 0.53
     }

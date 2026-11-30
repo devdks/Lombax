@@ -53,7 +53,9 @@ try {
 function describe() {
   const bio = biomes[id]
   const [phase, report] =
-    preview === null ? observeDay(id, state, cut) : bio.status(preview, cut)
+    preview === null || id === 'jungle' || id === 'reef'
+      ? observeDay(id, state, cut)
+      : bio.status(preview, cut)
   if ($('phase').textContent !== phase) $('phase').textContent = phase
   if ($('report').textContent !== report) $('report').textContent = report
   const minutes = Math.floor(state.hour * 12) * 5
@@ -79,7 +81,7 @@ function describe() {
 }
 
 function apply() {
-  state = sampleDay(id, hours, preview, season)
+  state = sampleDay(id, hours, preview, season, lighting)
   inspect.setAttribute('aria-pressed', String(cut))
   $('lens').textContent = cut ? 'Back to surface' : biomes[id].inspect
   play.setAttribute(
@@ -101,7 +103,7 @@ function tick(stamp) {
   last = stamp
   if (playing && !note.open) {
     hours += dt / secondsPerHour
-    state = sampleDay(id, hours, preview, season)
+    state = sampleDay(id, hours, preview, season, lighting)
   }
   if (playing && !reduced.matches && !note.open) time += dt
   if (reactionTime > 0) {
