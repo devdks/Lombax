@@ -1,4 +1,5 @@
 import { clamp, frontAt, plants } from './transect.js'
+import { swellAt, describeSwell } from './bellows.js'
 
 export const secondsPerHour = 3
 const smooth = (a, b, x) => {
@@ -23,6 +24,8 @@ export function sampleDay(id, hours, preview, season, reefLight = null) {
   const hour = hours % 24
   const day = Math.floor(hours / 24)
   const dark = 1 - smooth(4.2, 7, hour) + smooth(17.7, 20.4, hour)
+  if (id === 'bellows')
+    return { hour, dark, progress: season, swell: swellAt(hours, season) }
   const fogWeather = weather(day, 1.58)
   const density = preview === null ? mix(0.38, 1, fogWeather) : 1
   const fogTime = preview === null ? hour - mix(0.28, -0.28, fogWeather) : hour
@@ -114,6 +117,7 @@ export function sampleDay(id, hours, preview, season, reefLight = null) {
 }
 
 export function observeDay(id, state, cut) {
+  if (id === 'bellows') return describeSwell(state.swell, cut)
   const { progress: p, hour, frost, frostStrength, intake, ebb } = state
   if (id === 'reef') {
     if (state.reefNight > 0.38)

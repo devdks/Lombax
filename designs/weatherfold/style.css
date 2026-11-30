@@ -658,3 +658,11 @@ dialog .model {
 #reaction:empty {
   display: none;
 }
+#step-swell {
+  color: var(--accent);
+  font: 500 13px/1.1 'Barlow Condensed', Arial, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .09em;
+  min-height: 32px;
+  margin-left: 1em;
+}

@@ -1,6 +1,21 @@
 import { harvest, plants } from './transect.js'
 
 export const biomes = {
+  bellows: {
+    title: ['Bellows', 'Reach'],
+    region: 'Fictional basalt coast',
+    label: 'Basalt blowholes',
+    start: 6.42,
+    intro: 'A wave goes into the cliff. Watch where it comes back out. Tap the water or a vent.',
+    action: 'Open the inland vent',
+    from: 'Plug shut',
+    to: 'Plug withdrawn',
+    inspect: 'Open the headland',
+    earth: '#2c5151',
+    accent: '#b5e4d1',
+    note: 'Two chimneys share one sea cave. A swell pushes water and trapped air under the basalt roof. Pull the inland plug and the second chimney takes some of the spray. The sea pinks grow on ledges above the wash. Tap the crest, a vent or a flower patch to disturb it.',
+    model: 'An invented coast with an exaggerated cave and a compressed clock. Each swell takes 18 seconds. Step through it to compare vent openings while the clock is paused.',
+  },
   reef: {
     title: ['Aquamarine', 'Shelf'],
     region: 'Indo-Pacific reef shelf',

@@ -2,10 +2,12 @@ import { biomes, ground, waterLevel, schoolX } from './biomes.js'
 import { plants, frontAt } from './transect.js'
 import { reefShoal } from './reef.js'
 import { frogBanks } from './fauna.js'
+import { makeHeadlandProfile } from './headland-profile.js'
 
 // An elevation profile of the same sites for devices without WebGL.
 export function makeProfile(canvas, onPin) {
   const ctx = canvas.getContext('2d')
+  const headland = makeHeadlandProfile(ctx)
   let id,
     p = 0,
     cut = false,
@@ -22,6 +24,11 @@ export function makeProfile(canvas, onPin) {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
   }
   function draw(time, dt, still) {
+    if (id === 'bellows') {
+      headland.draw(w, h, state, cut, time, dt, still)
+      onPin(-300, 0, '')
+      return
+    }
     const meta = biomes[id],
       scale = Math.min(w / 25, h / 11),
       sx = (x) => w / 2 + x * scale
@@ -315,6 +322,7 @@ export function makeProfile(canvas, onPin) {
   return {
     choose(key) {
       id = key
+      headland.reset()
       touch = null
       resize()
     },
@@ -328,7 +336,13 @@ export function makeProfile(canvas, onPin) {
     light(night) {
       canvas.style.filter = `brightness(${1 - night * 0.35}) sepia(${night * 0.25}) hue-rotate(${night * 175}deg)`
     },
-    disturb(u = 0.5, v = 0.49) {
+    disturb(u, v) {
+      if (id === 'bellows')
+        return u === undefined
+          ? headland.disturb()
+          : headland.disturb(u * w, v * h)
+      u ??= 0.5
+      v ??= 0.49
       const scale = Math.min(w / 25, h / 11),
         x = (u * w - w / 2) / scale
       if (Math.abs(x) > 11 || v < 0.16 || v > 0.79) return ''
@@ -350,7 +364,7 @@ export function makeProfile(canvas, onPin) {
                 : 'Ripples spread and fade.'
     },
     get settling() {
-      return !!touch
+      return !!touch || headland.settling
     },
   }
 }

@@ -12,6 +12,7 @@ import { plantSite, roots, random, canopy } from './life.js'
 import { makeShower } from './shower.js'
 import { makeReefLife, reefShoal } from './reef.js'
 import { makeFrogs, makeNocturnalReef } from './fauna.js'
+import { makeHeadland } from './headland.js'
 
 const halfWidth = 11,
   frontEdge = 5.3,
@@ -286,7 +287,8 @@ export function makeRelief(canvas, onPin) {
     drawRoots,
     scatter = false,
     touchAge = 0,
-    gust
+    gust,
+    headland
   let width,
     height,
     angleStep = -1,
@@ -304,8 +306,8 @@ export function makeRelief(canvas, onPin) {
       }
     })
     for (const thing of dispose) thing.dispose()
-    program.uniforms.shade.value.dispose()
-    program.water.dispose()
+    program?.uniforms.shade.value.dispose()
+    program?.water.dispose()
     scene.remove(world)
   }
   function choose(key) {
@@ -313,6 +315,12 @@ export function makeRelief(canvas, onPin) {
     id = key
     world = new T.Group()
     scene.add(world)
+    headland = key === 'bellows' ? makeHeadland(world, clip) : null
+    if (headland) {
+      program = null
+      resize()
+      return
+    }
     program = materials(id)
     const top = topography(id)
     topMesh = new T.Mesh(top, program.terrain)
@@ -356,7 +364,8 @@ export function makeRelief(canvas, onPin) {
   }
   function light(night) {
     isNight = night
-    program.uniforms.night.value = Number(night)
+    headland?.light(night)
+    if (program) program.uniforms.night.value = Number(night)
     ambient.color.copy(dayAmbient).lerp(nightAmbient, night)
     ambient.intensity = 1.48 - 0.84 * night
     sun.color.copy(daySun).lerp(nightSun, night)
@@ -371,6 +380,10 @@ export function makeRelief(canvas, onPin) {
     progress = p
     cut = section
     state = daily
+    if (headland) {
+      clip.constant = cut ? cutEdge : frontEdge
+      return
+    }
     program.uniforms.progress.value = p
     program.uniforms.frost.value = id === 'tundra' ? daily.frost : 0
     program.uniforms.moisture.value.set(
@@ -391,7 +404,7 @@ export function makeRelief(canvas, onPin) {
     const aspect = width / height
     const compact = clamp((780 - width) / 420)
     const yaw = angleStep * 0.145
-    const tilt = 0.66 + compact * 0.16
+    const tilt = headland ? 0.49 + compact * 0.08 : 0.66 + compact * 0.16
     camera.position
       .set(
         Math.sin(yaw) * Math.cos(tilt),
@@ -407,7 +420,9 @@ export function makeRelief(canvas, onPin) {
     const bound = new T.Box2(),
       corner = new T.Vector3()
     const crown =
-      { mangrove: 4.65, namib: 4.05, jungle: 6.75, reef: 3.6 }[id] ?? 2.05
+      { mangrove: 4.65, namib: 4.05, jungle: 6.75, reef: 3.6, bellows: 7.1 }[
+        id
+      ] ?? 2.05
     for (const x of [-halfWidth, halfWidth])
       for (const z of [-frontEdge, frontEdge]) {
         for (const y of [baseHeight, crown]) {
@@ -429,6 +444,13 @@ export function makeRelief(canvas, onPin) {
   }
   const pin = new T.Vector3()
   function draw(t, dt, still) {
+    if (headland) {
+      const [x, y, z, label] = headland.draw(state, t, dt, cut, still)
+      pin.set(x * world.scale.x, y, z).project(camera)
+      onPin(((pin.x + 1) * width) / 2, ((1 - pin.y) * height) / 2, label)
+      renderer.render(scene, camera)
+      return
+    }
     const touch = program.uniforms.disturbance.value
     if (touch.w) {
       touchAge += dt
@@ -505,6 +527,11 @@ export function makeRelief(canvas, onPin) {
     hit = new T.Vector3()
   const waterPlane = new T.Plane(new T.Vector3(0, 1, 0), 0)
   function disturb(u, v, still) {
+    if (headland) {
+      if (u === undefined) return headland.disturb()
+      ray.setFromCamera(screen.set(u * 2 - 1, 1 - v * 2), camera)
+      return headland.disturb(ray)
+    }
     const reefCenter = id === 'reef' ? reefShoal(state) : null
     let x =
         id === 'mangrove'
@@ -655,7 +682,7 @@ export function makeRelief(canvas, onPin) {
     light,
     disturb,
     get settling() {
-      return !!program?.uniforms.disturbance.value.w
+      return headland?.settling || !!program?.uniforms.disturbance.value.w
     },
   }
 }

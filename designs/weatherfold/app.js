@@ -2,6 +2,7 @@ import { biomes } from './biomes.js'
 import { sampleDay, observeDay, secondsPerHour } from './day.js'
 import { makeRelief } from './relief.js'
 import { makeProfile } from './profile.js'
+import { nextSwellStage } from './bellows.js'
 
 const $ = (id) => document.getElementById(id)
 const choose = $('biome'),
@@ -12,6 +13,7 @@ const choose = $('biome'),
   pin = $('pin')
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 const states = new Map()
+const defaultModel = document.querySelector('#note .model').textContent
 let id
 let hours = 4
 let season = 0.64
@@ -142,12 +144,21 @@ function select(key, writeHash) {
     $(key).textContent = bio[key]
   $('note-title').textContent = bio.region
   $('note-text').textContent = bio.note
-  $('source').href = bio.source
+  document.querySelector('#note .model').textContent = bio.model ?? defaultModel
+  $('source').hidden = !bio.source
+  if (bio.source) $('source').href = bio.source
+  $('step-swell').hidden = id !== 'bellows'
+  canvas.setAttribute(
+    'aria-label',
+    id === 'bellows'
+      ? 'Tap the coast, or press Enter to disturb a vent'
+      : 'Disturb the landscape',
+  )
   document.title = bio.title.join(' ') + ' · Weatherfold'
   const saved = states.get(id)
   relief.choose(id)
   hours = saved?.hours ?? bio.start ?? 4
-  season = saved?.season ?? 0.64
+  season = saved?.season ?? (id === 'bellows' ? 0.15 : 0.64)
   preview = playing ? null : (saved?.preview ?? null)
   cut = saved?.cut ?? false
   reactionTime = 0
@@ -182,7 +193,7 @@ window.addEventListener('hashchange', () =>
 )
 slider.addEventListener('input', () => {
   const value = Number(slider.value) / 100
-  if (id === 'tundra') season = value
+  if (id === 'tundra' || id === 'bellows') season = value
   else {
     preview = value
     playing = false
@@ -191,6 +202,11 @@ slider.addEventListener('input', () => {
 })
 inspect.addEventListener('click', () => {
   cut = !cut
+  apply()
+})
+$('step-swell').addEventListener('click', () => {
+  playing = false
+  hours = nextSwellStage(hours)
   apply()
 })
 play.addEventListener('click', () => {
