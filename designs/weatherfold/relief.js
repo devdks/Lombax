@@ -1,8 +1,15 @@
 import * as T from 'three'
-import { ground, tideLevel, schoolX } from './biomes.js'
+import {
+  ground,
+  waterLevel,
+  waterLevels,
+  tideLevel,
+  schoolX,
+} from './biomes.js'
 import { plants, frontAt, clamp } from './transect.js'
 import { materials } from './materials.js'
-import { plantSite, roots, random } from './life.js'
+import { plantSite, roots, random, canopy } from './life.js'
+import { makeShower } from './shower.js'
 
 const halfWidth = 11,
   frontEdge = 5.3,
@@ -54,13 +61,14 @@ function wall(id, front, water = false) {
 
 function tideWindow(id, z, uniforms) {
   const geometry = wall(id, z, true)
+  const [low, rise] = waterLevels[id]
   const material = new T.ShaderMaterial({
     uniforms,
     side: T.DoubleSide,
     transparent: true,
     depthWrite: false,
     vertexShader: `attribute float burial;uniform float progress;varying vec2 st;varying float depth;
-    void main(){vec3 p=position;float top=${id === 'mangrove' ? '-.72+progress*1.99' : '-.54+.59*progress'};
+    void main(){vec3 p=position;float top=${low.toFixed(3)}+${rise.toFixed(3)}*progress;
     p.y=mix(position.y,max(position.y,top),burial);p.z+=.012;st=p.xy;depth=top-p.y;
     gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
     fragmentShader: `uniform float night;varying vec2 st;varying float depth;void main(){
@@ -328,7 +336,9 @@ export function makeRelief(canvas, onPin) {
         ? fogBank(world)
         : id === 'mangrove'
           ? school(world)
-          : () => {}
+          : id === 'jungle'
+            ? makeShower(world)
+            : () => {}
     light(isNight)
     resize()
   }
@@ -384,7 +394,7 @@ export function makeRelief(canvas, onPin) {
     // every allowed angle. Keeping this envelope through a cut preserves scale.
     const bound = new T.Box2(),
       corner = new T.Vector3()
-    const crown = id === 'mangrove' ? 4.65 : id === 'namib' ? 4.05 : 2.05
+    const crown = { mangrove: 4.65, namib: 4.05, jungle: 6.75 }[id] ?? 2.05
     for (const x of [-halfWidth, halfWidth])
       for (const z of [-frontEdge, frontEdge]) {
         for (const y of [baseHeight, crown]) {
@@ -433,6 +443,11 @@ export function makeRelief(canvas, onPin) {
       z = cut ? 0.26 : 0
       y = cut ? tideLevel(progress) - 0.35 : ground(id, x, 0) + 1.06
       label = cut ? 'Juvenile school' : 'Prop roots'
+    } else if (id === 'jungle') {
+      x = cut ? 0 : -4.1
+      z = cut ? cutEdge : -1.1
+      y = cut ? waterLevel(id, progress) : ground(id, x, z) + 4.7
+      label = cut ? 'Ravine runoff' : 'Drip canopy'
     } else {
       x = cut ? 1.4 : -0.5
       z = cut ? 0.2 : 0
@@ -453,22 +468,30 @@ export function makeRelief(canvas, onPin) {
     angleStep = Math.max(-4, Math.min(4, angleStep + delta))
     resize()
   }
+  const canopyHit = new T.Sphere(),
+    crownPoint = new T.Vector3()
   const ray = new T.Raycaster(),
     screen = new T.Vector2(),
     hit = new T.Vector3()
   const waterPlane = new T.Plane(new T.Vector3(0, 1, 0), 0)
   function disturb(u, v, still) {
     let x =
-        id === 'mangrove' ? schoolX(progress) : id === 'tundra' ? -0.6 : 0.3,
+        id === 'mangrove'
+          ? schoolX(progress)
+          : id === 'tundra'
+            ? -0.6
+            : id === 'jungle'
+              ? -4.1
+              : 0.3,
       z = -0.05,
       wet = false
-    const level =
-      id === 'mangrove' ? tideLevel(progress) : -0.54 + 0.59 * progress
-    const hasWater = id === 'mangrove' || (id === 'tundra' && progress >= 0.17)
+    const level = waterLevels[id] ? waterLevel(id, progress) : 0
+    const hasWater = !!waterLevels[id] && (id !== 'tundra' || progress >= 0.17)
     const inside = (x, z) =>
       Math.abs(x) <= halfWidth &&
       z >= -frontEdge &&
       z <= (cut ? cutEdge : frontEdge)
+    let foliage = id === 'jungle' && u === undefined
     if (u !== undefined) {
       ray.setFromCamera(screen.set(u * 2 - 1, 1 - v * 2), camera)
       waterPlane.constant = -level
@@ -483,7 +506,30 @@ export function makeRelief(canvas, onPin) {
         inside(wx, wz) &&
         ground(id, wx, wz) < level &&
         (!surface || ray.ray.origin.distanceTo(hit) < surface.distance)
-      if (wet) {
+      const tree =
+        id === 'jungle' &&
+        canopy.find(([cx, cz, h]) => {
+          if (cut && cz > cutEdge) return false
+          canopyHit.center.set(
+            cx * world.scale.x,
+            ground(id, cx, cz) + h - 0.18,
+            cz,
+          )
+          canopyHit.radius = h * 0.28
+          return (
+            ray.ray.intersectSphere(canopyHit, crownPoint) &&
+            (!surface ||
+              ray.ray.origin.distanceTo(crownPoint) < surface.distance) &&
+            (!wet ||
+              ray.ray.origin.distanceTo(crownPoint) <
+                ray.ray.origin.distanceTo(hit))
+          )
+        })
+      if (tree) {
+        ;[x, z] = tree
+        foliage = true
+        wet = false
+      } else if (wet) {
         x = wx
         z = wz
       } else if (surface) {
@@ -501,6 +547,14 @@ export function makeRelief(canvas, onPin) {
     touchAge = 0
     program.uniforms.disturbance.value.set(x, z, still ? 0.6 : 0, 1)
     if (id === 'namib') return 'A gust ruffles the sand and nearby grass.'
+    if (id === 'jungle')
+      return foliage
+        ? state.drip > 0.07 || state.rain > 0.07
+          ? 'The canopy shakes loose a burst of trapped drops.'
+          : 'The canopy shifts and settles.'
+        : wet
+          ? 'Ripples travel down the ravine.'
+          : 'The ferns stir and the forest floor settles.'
     if (id === 'mangrove')
       return scatter
         ? 'The fish scatter, then find one another again.'

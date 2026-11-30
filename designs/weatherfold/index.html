@@ -10,9 +10,9 @@
     <link rel="icon" href="data:," />
     <meta
       name="description"
-      content="Handle the fog, tide and thaw in three living relief landscapes. Open the ground to see where each change goes."
+      content="Watch fog, tides, frost and rain change living relief landscapes. Open the ground to follow each change."
     />
-    <title>Weatherfold — Three living reliefs</title>
+    <title>Weatherfold — Living terrain dioramas</title>
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
@@ -22,10 +22,11 @@
         <span class="atlas">Weatherfold</span>
         <label class="choose"
           ><span class="eyebrow">Biome</span>
-          <select id="biome" aria-label="Change biome">
+          <select id="biome" aria-label="Change biome" disabled>
             <option value="namib">Fog desert</option>
             <option value="mangrove">Mangrove creek</option>
-            <option value="tundra">Arctic tundra</option></select
+            <option value="tundra">Arctic tundra</option>
+            <option value="jungle">Rainforest</option></select
           ><span class="chevron" aria-hidden="true">⌄</span>
         </label>
       </header>
@@ -44,9 +45,7 @@
           aria-describedby="intro"
         ></canvas>
         <p id="reaction" role="status"></p>
-        <div id="pin" aria-hidden="true">
-          <i></i><span></span>
-        </div>
+        <div id="pin" aria-hidden="true"><i></i><span></span></div>
       </div>
       <div class="foot">
         <div class="section-row">
@@ -111,8 +110,8 @@
         <h2 id="note-title"></h2>
         <p id="note-text"></p>
         <p class="model">
-          One day takes about 72 seconds. Conditions vary from day to day.
-          In the tundra, the thaw slider sets the season while frost follows the
+          One day takes about 72 seconds. Conditions vary from day to day. In
+          the tundra, the thaw slider sets the season while frost follows the
           clock.
         </p>
         <a id="source">Read the source ↗</a>

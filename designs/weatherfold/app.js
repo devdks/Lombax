@@ -65,7 +65,12 @@ function describe() {
       ? 'Day ' + (1 + Math.floor(hours / 24)) + ' · ' + clock
       : 'Manual preview') + (playing ? '' : ' · Paused')
   if ($('clock').textContent !== label) $('clock').textContent = label
-  const value = Math.round(100 * state.progress)
+  const value = Math.round(
+    100 *
+      (id === 'jungle'
+        ? (preview ?? Math.min(1, Math.max(0, state.showerAge / 5)))
+        : state.progress),
+  )
   if (slider.style.getPropertyValue('--value') !== value + '%') {
     slider.value = value
     slider.style.setProperty('--value', value + '%')
@@ -139,7 +144,7 @@ function select(key, writeHash) {
   document.title = bio.title.join(' ') + ' · Weatherfold'
   const saved = states.get(id)
   relief.choose(id)
-  hours = saved?.hours ?? 4
+  hours = saved?.hours ?? bio.start ?? 4
   season = saved?.season ?? 0.64
   preview = playing ? null : (saved?.preview ?? null)
   cut = saved?.cut ?? false
@@ -251,6 +256,7 @@ document.addEventListener('visibilitychange', () => {
   } else wake()
 })
 select(location.hash.slice(1), false)
+choose.disabled = false
 new ResizeObserver(() => {
   relief.resize()
   dirty = true

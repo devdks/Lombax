@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { waterLevels } from './biomes.js'
 
 const vary = `
 varying vec3 site;
@@ -76,9 +77,21 @@ c*=.74+.33*lit;
 c+=band(h*5.,.036)*.046;
 c+=vec3(.14,.18,.12)*echo(site.xz);
 `
+const forest = `
+float h=site.y;
+float wet=clamp(progress*.75+exp(-abs(x-1.45*sin(z*.57)-.42*z)*1.3)*.44,0.,1.);
+float slope=dot(normalize(n),normalize(vec3(-.65,.73,-.22)));
+vec3 loam=mix(vec3(.28,.25,.12),vec3(.53,.48,.25),clamp(slope,0.,1.));
+float moss=smoothstep(-.3,.58,sin(x*1.26+sin(z*.92))*cos(z*1.74+x*.38));
+vec3 c=mix(loam,vec3(.34,.44,.17),moss*.76);
+c=mix(c,c*vec3(.56,.71,.69),wet*.84);
+c+=vec3(.06,.055,.014)*band(h*6.5,.035);
+c+=vec3(.21,.18,.045)*echo(site.xz)*.5;
+`
 
 export function materials(id) {
-  const tag = ['namib', 'mangrove', 'tundra'].indexOf(id)
+  const tag = ['namib', 'mangrove', 'tundra', 'jungle'].indexOf(id)
+  const [low, rise] = waterLevels[id] ?? [0, 0]
   const uniforms = {
     night: { value: 0 },
     frost: { value: 0 },
@@ -101,7 +114,7 @@ export function materials(id) {
     void main(){
       float x=site.x,z=site.z;
       if(z>edge)discard;
-      ${[sand, marsh, fell][tag]}
+      ${[sand, marsh, fell, forest][tag]}
       c*=mix(vec3(1.),texture2D(shade,clamp(site.xz/64.+.5,0.,1.)).rgb,.46);
       c+=(hash(floor(site.xz*88.))-.5)*.032;
       gl_FragColor=vec4(air(c),1.);
@@ -132,6 +145,12 @@ export function materials(id) {
       }else if(biome==1){
         c=mix(vec3(.31,.34,.235),vec3(.115,.21,.20),smoothstep(0.,3.,d));
         c+=.033*sin(lay*7.)+.025*sin(lay*17.)+lamina*.05;
+      }else if(biome==3){
+        c=mix(vec3(.29,.27,.14),vec3(.48,.27,.16),smoothstep(.12,.45,lay));
+        c=mix(c,vec3(.24,.19,.15),smoothstep(1.6,2.9,lay));
+        float litter=(1.-smoothstep(.05,.24,d))*(.28+.72*progress);
+        c=mix(c,vec3(.20,.23,.115),litter);
+        c+=.06*band(lay*2.1,.06)+.028*sin(lay*17.);
       }else{
         float thaw=.14+progress*(1.28+.20*sin(x*.66));
         float ice=smoothstep(thaw,thaw+.045,d);
@@ -164,7 +183,7 @@ export function materials(id) {
     )
     .replace(
       'site=position;',
-      `bed=position.y; site=position; site.y=${tag === 1 ? '-.72+1.99*progress' : '-.54+.59*progress'};`,
+      `bed=position.y; site=position; site.y=${low.toFixed(3)}+${rise.toFixed(3)}*progress;`,
     )
     .replace('vec4(position,1.)', 'vec4(site,1.)')
   const water = material(
@@ -177,12 +196,17 @@ export function materials(id) {
       vec3 deep=biome==1?vec3(.09,.38,.395):vec3(.25,.41,.46);
       vec3 shoal=biome==1?vec3(.49,.74,.63):vec3(.67,.78,.77);
       vec3 c=mix(shoal,deep,smoothstep(0.,1.15,d));
+      if(biome==3) c=mix(vec3(.40,.64,.52),vec3(.10,.30,.27),smoothstep(.03,.68,d));
       float side=x+4.7-1.65*sin(z*.43)-.7*sin(z*.82);
       float lane=side*13.+1.8*sin(z*2.2+side*2.)+.68*sin(z*4.-time*.65);
       float filament=1.-smoothstep(.08,.38+fwidth(lane),abs(sin(lane)));
       float drift=sin(z*3.6-time*1.6+side*6.+sin(side*8.));
       float calm=sin(z*15.+.7*sin(x*2.7-time*.42)+x*2.3);
       float ripples=biome==1?filament*smoothstep(.18,.92,drift):smoothstep(.84,.97,calm)*smoothstep(.2,.9,sin(x*4.-time*1.3+z*2.));
+      if(biome==3){
+        float channel=x-1.45*sin(z*.57)-.42*z;
+        ripples=band(channel*8.+.5*sin(z*3.),.075)*smoothstep(.35,.95,sin(z*7.+channel*5.-time*(1.7+progress*4.)));
+      }
       c+=vec3(.19,.205,.17)*ripples*(biome==2?1.-frost:1.);
       if(biome==2) {
         float ice=frost*(.68+.22*sin(x*2.+sin(z*2.4)));

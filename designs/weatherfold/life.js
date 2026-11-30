@@ -9,6 +9,20 @@ export function random(seed) {
   }
 }
 
+export const canopy = [
+  [-7.5, -2.8, 3.6],
+  [-4.1, -1.1, 4.65],
+  [-1.8, -3.9, 3.6],
+  [2.8, -2.8, 4.35],
+  [6, -3.5, 4.5],
+  [8.5, -0.7, 3.45],
+  [-8.4, 2.1, 2.75],
+  [-5.8, 3.4, 2.85],
+  [4.8, 2.5, 2.75],
+  [8.3, 3.35, 3.05],
+  [7.8, -4.2, 2.8],
+]
+
 // Build the small repeated forms in batches. All grass blades, seed heads,
 // stones and branches keep their own colour and orientation in one landscape.
 function batches(parent, clip, weather) {
@@ -249,6 +263,95 @@ export function plantSite(parent, id, clip, weather) {
       }
     }
   }
+  function rainforestTree(x, z, height) {
+    const y = yAt(x, z)
+    const top = [x + 0.15, y + height, z - 0.13]
+    const fork = [x - 0.2, y + height * 0.66, z + 0.1]
+    shadow(x, z, height * 0.78)
+    b.root([x, y + height * 0.54, z])
+    b.join('stem', [x, y - 0.15, z], fork, height * 0.055, '#715337')
+    b.join('stem', fork, top, height * 0.036, '#796440')
+    const greens = ['#437d36', '#649745', '#779b40', '#30592e', '#215b41']
+    for (let branch = 0; branch < 8; branch++) {
+      const a = branch * 2.4,
+        dx = Math.cos(a),
+        dz = Math.sin(a)
+      const span = height * (0.12 + rng() * 0.2)
+      const crown = [x + dx * span, top[1] - rng() * 0.7, z + dz * span]
+      b.join('stem', fork, crown, 0.065, '#527044')
+      b.item(
+        'crown',
+        ...crown,
+        span * 0.7,
+        0.35 + span * 0.19,
+        span * 0.6,
+        pick(greens),
+        a,
+      )
+      for (let i = 0; i < 5; i++) {
+        const phi = a + i * 1.3
+        b.item(
+          'stone',
+          crown[0] + Math.cos(phi) * 0.47,
+          crown[1] + 0.24,
+          crown[2] + Math.sin(phi) * 0.44,
+          0.48,
+          0.11,
+          0.24,
+          pick(greens),
+          phi,
+        )
+      }
+      if (branch % 2 === 0) {
+        const base = [x + dx * 0.18, y + height * 0.23, z + dz * 0.18]
+        const foot = [
+          x + dx * 0.75,
+          yAt(x + dx * 0.75, z + dz * 0.75),
+          z + dz * 0.75,
+        ]
+        b.join('blade', base, foot, 0.12, '#7d6648', 0.22)
+      }
+    }
+  }
+  function fern(x, z, size) {
+    const y = yAt(x, z)
+    b.root([x, y, z])
+    for (let stem = 0; stem < 7; stem++) {
+      const a = stem * 0.9 + rng() * 0.3,
+        dx = Math.cos(a),
+        dz = Math.sin(a)
+      const arc = (t) => [
+        x + dx * t * size,
+        y + Math.sin(t * 2.2) * size * 0.69,
+        z + dz * t * size,
+      ]
+      b.join('stem', arc(0), arc(0.6), 0.025, '#7c9b42')
+      b.join('stem', arc(0.6), arc(1), 0.016, '#8d9f43')
+      for (let i = 2; i <= 6; i++) {
+        const p = arc(i / 7)
+        for (const sign of [-1, 1])
+          b.item(
+            'stone',
+            p[0] + dz * sign * 0.1 * size,
+            p[1],
+            p[2] - dx * sign * 0.1 * size,
+            0.2 * size,
+            0.03 * size,
+            0.09 * size,
+            '#6d9e45',
+            a + sign * 0.7,
+          )
+      }
+    }
+  }
+  if (id === 'jungle') {
+    canopy.forEach((tree) => rainforestTree(...tree))
+    for (let i = 0; i < 47; i++) {
+      const x = (rng() - 0.5) * 19,
+        z = (rng() - 0.5) * 9
+      if (yAt(x, z) > 0.33) fern(x, z, 0.29 + rng() * 0.52)
+    }
+  }
   if (id === 'namib') plants.forEach((p) => grass(p.x, 0, p.size * 1.45, true))
   if (id === 'mangrove')
     [
@@ -265,7 +368,7 @@ export function plantSite(parent, id, clip, weather) {
       [3.2, -0.3, 0.78],
       [5.3, 1, 0.63],
     ].forEach((p) => grass(...p, true))
-  for (let i = 0; i < (id === 'mangrove' ? 54 : 95); i++) {
+  for (let i = 0; id !== 'jungle' && i < (id === 'mangrove' ? 54 : 95); i++) {
     const x = (rng() - 0.5) * 20,
       z = (rng() - 0.5) * 9
     if (Math.abs(z) < 1.7 && Math.abs(x) < 8.5) continue

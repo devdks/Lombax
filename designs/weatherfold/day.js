@@ -57,6 +57,21 @@ export function sampleDay(id, hours, preview, season) {
     (1 -
       smooth(6.5, mix(9.5, 12.6, frostStrength), hour) +
       smooth(18, 23, hour))
+  const storm = weather(day, 3.4)
+  const showerAge =
+    preview === null ? hour - mix(13.15, 12.05, storm) : preview * 5
+  const rain =
+    mix(0.56, 1, storm) *
+    smooth(0, 0.44, showerAge) *
+    (1 - smooth(1.65, 2.5, showerAge))
+  const drip =
+    mix(0.48, 1, storm) *
+    smooth(0.46, 1.7, showerAge) *
+    (1 - smooth(3.15, 6.1, showerAge))
+  const runoff =
+    mix(0.53, 1, storm) *
+    smooth(0.85, 4.2, showerAge) *
+    (1 - smooth(5.1, 9.85, showerAge))
   return {
     hour,
     dark,
@@ -66,7 +81,10 @@ export function sampleDay(id, hours, preview, season) {
     density,
     tidePhase,
     highWater,
-    progress: id === 'namib' ? fog : id === 'mangrove' ? tide : season,
+    rain,
+    drip,
+    showerAge,
+    progress: { namib: fog, mangrove: tide, jungle: runoff }[id] ?? season,
     fogOpacity:
       preview === null
         ? density *
@@ -79,6 +97,34 @@ export function sampleDay(id, hours, preview, season) {
 
 export function observeDay(id, state, cut) {
   const { progress: p, hour, frost, frostStrength, intake, ebb } = state
+  if (id === 'jungle') {
+    if (state.rain > 0.14)
+      return [
+        'Afternoon shower',
+        'The canopy catches rain while smaller drops pass through gaps in the leaves.',
+      ]
+    if (state.drip > 0.15)
+      return [
+        'Throughfall',
+        'Large drops keep falling from the leaves. The ravine rises after the shower.',
+      ]
+    if (p > 0.16)
+      return cut
+        ? [
+            'Ravine draining',
+            'Water recedes and exposes the wet litter and soil along the cut bank.',
+          ]
+        : [
+            'Runoff below',
+            'Follow the bright current through the ravine as the forest drains.',
+          ]
+    return state.dark > 0.5
+      ? [
+          'Forest after dark',
+          'Moist leaf litter glints beside the quiet ravine.',
+        ]
+      : ['Between showers', 'Watch for the next cloudburst above the canopy.']
+  }
   if (id === 'namib') {
     if (intake.some((tussock) => tussock.uptake > 0.22))
       return cut

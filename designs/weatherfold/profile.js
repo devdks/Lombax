@@ -1,4 +1,4 @@
-import { biomes, ground, tideLevel, schoolX } from './biomes.js'
+import { biomes, ground, waterLevel, schoolX } from './biomes.js'
 import { plants, frontAt } from './transect.js'
 
 // An elevation profile of the same sites for devices without WebGL.
@@ -19,7 +19,7 @@ export function makeProfile(canvas, onPin) {
     canvas.height = h * ratio
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
   }
-  function draw(_time, dt, still) {
+  function draw(time, dt, still) {
     const meta = biomes[id],
       scale = Math.min(w / 25, h / 11),
       sx = (x) => w / 2 + x * scale
@@ -49,9 +49,11 @@ export function makeProfile(canvas, onPin) {
         ? '#cb9567'
         : id === 'mangrove'
           ? '#758369'
-          : p < 0.4
-            ? '#dce2d9'
-            : '#919573',
+          : id === 'jungle'
+            ? '#526745'
+            : p < 0.4
+              ? '#dce2d9'
+              : '#919573',
     )
     if (id === 'tundra' && state.frost > 0) {
       ctx.save()
@@ -112,8 +114,9 @@ export function makeProfile(canvas, onPin) {
       ctx.restore()
     } else {
       const mangrove = id === 'mangrove',
-        level = mangrove ? tideLevel(p) : -0.54 + 0.59 * p
-      if (mangrove || p > 0.17) {
+        jungle = id === 'jungle',
+        level = waterLevel(id, p)
+      if (mangrove || jungle || p > 0.17) {
         const ice = state.frost
         ctx.fillStyle = mangrove
           ? '#51978b'
@@ -162,6 +165,46 @@ export function makeProfile(canvas, onPin) {
             ctx.fill()
           }
         }
+      } else if (jungle) {
+        for (const [x, height] of [
+          [-8, 2.6],
+          [-4.1, 3.9],
+          [-2, 2.4],
+          [3.6, 3.3],
+          [6.2, 3.8],
+          [8.8, 2.5],
+        ]) {
+          const y = land(x)
+          ctx.fillStyle = '#6b513b'
+          ctx.fillRect(
+            sx(x) - scale * 0.08,
+            sy(y + height),
+            scale * 0.16,
+            height * scale,
+          )
+          ctx.fillStyle = '#40744d'
+          ctx.beginPath()
+          ctx.ellipse(
+            sx(x),
+            sy(y + height),
+            scale * 1.05,
+            scale * 0.52,
+            -0.12,
+            0,
+            Math.PI * 2,
+          )
+          ctx.fill()
+          ctx.strokeStyle = '#d2efe6'
+          for (let i = 0; i < 8; i++) {
+            if ((i + 0.5) / 8 > state.rain + state.drip * 0.5) continue
+            const py = (i * 0.263 + time * 0.87) % 1,
+              dx = (i - 3.5) * scale * 0.25
+            ctx.beginPath()
+            ctx.moveTo(sx(x) + dx, sy(y + height * (1 - py)))
+            ctx.lineTo(sx(x) + dx, sy(y + height * (1 - py)) + scale * 0.19)
+            ctx.stroke()
+          }
+        }
       } else if (cut)
         fillBelow(
           (x) => land(x) - 0.14 - p * (1.28 + 0.2 * Math.sin(x * 0.66)),
@@ -208,11 +251,13 @@ export function makeProfile(canvas, onPin) {
       touch = { x: u * w, y: v * h, age: 0 }
       return id === 'namib'
         ? 'Loose sand lifts and settles.'
-        : id === 'mangrove'
-          ? 'A shiver crosses the creek profile.'
-          : state.frost > 0.5
-            ? 'The frost surface shivers.'
-            : 'Ripples spread and fade.'
+        : id === 'jungle'
+          ? 'The forest profile shivers and settles.'
+          : id === 'mangrove'
+            ? 'A shiver crosses the creek profile.'
+            : state.frost > 0.5
+              ? 'The frost surface shivers.'
+              : 'Ripples spread and fade.'
     },
     get settling() {
       return !!touch

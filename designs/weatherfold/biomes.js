@@ -1,6 +1,39 @@
 import { harvest, plants } from './transect.js'
 
 export const biomes = {
+  jungle: {
+    title: ['Rain', 'Ladder'],
+    region: 'Bornean rainforest',
+    label: 'Rainforest',
+    start: 11.9,
+    intro:
+      'Follow an afternoon shower from the canopy to the ravine. Tap the forest to shake off trapped rain.',
+    action: 'Follow the shower',
+    from: 'First rain',
+    to: 'Runoff',
+    inspect: 'Open the ravine',
+    earth: '#314537',
+    accent: '#d5e69b',
+    source:
+      'https://www.sciencedirect.com/science/article/abs/pii/S0022169408000358',
+    note: 'Some rain passes directly through the canopy. Leaves catch some of the rest and release it as drips. In this relief the ravine keeps rising after the shower eases.',
+    status(p, cut) {
+      return p < 0.44
+        ? [
+            'Canopy catching rain',
+            'Rain collects on the upper leaves before the larger drops reach the forest floor.',
+          ]
+        : cut
+          ? [
+              'Runoff through the ravine',
+              'The channel is still rising as rain drains from the canopy.',
+            ]
+          : [
+              'Water below the leaves',
+              'Throughfall darkens the forest floor and gathers in the ravine.',
+            ]
+    },
+  },
   namib: {
     title: ['Dune', 'Wick'],
     region: 'Namib Sand Sea',
@@ -132,6 +165,15 @@ export const biomes = {
 
 const { sin, cos, exp, abs } = Math
 export function ground(id, x, z) {
+  if (id === 'jungle') {
+    const ravine = x - 1.45 * sin(z * 0.57) - 0.42 * z
+    const ridge = 1 - exp((-ravine * ravine) / 8.2)
+    return (
+      -0.86 +
+      ridge * (1.54 + 0.3 * sin(x * 0.73 + z * 0.4)) +
+      0.14 * sin(z * 1.3 + x * 0.6)
+    )
+  }
   if (id === 'namib') {
     // Curved crests with a broad windward slope and a shorter slip face.
     const phase =
@@ -170,6 +212,15 @@ export function ground(id, x, z) {
   )
 }
 
-export const tideLevel = (p) => -0.72 + 1.99 * p
+export const waterLevels = {
+  mangrove: [-0.72, 1.99],
+  tundra: [-0.54, 0.59],
+  jungle: [-0.58, 0.87],
+}
+export function waterLevel(id, p) {
+  const [low, rise] = waterLevels[id]
+  return low + rise * p
+}
+export const tideLevel = (p) => waterLevel('mangrove', p)
 export const schoolX = (p) =>
   -4.7 + 3.1 * Math.max(0, Math.min(1, (p - 0.3) / 0.65))
