@@ -11,7 +11,7 @@ export function random(seed) {
 
 // Build the small repeated forms in batches. All grass blades, seed heads,
 // stones and branches keep their own colour and orientation in one landscape.
-function batches(parent, clip) {
+function batches(parent, clip, weather) {
   const shapes = {
     stone: new T.IcosahedronGeometry(1, 0),
     crown: new T.IcosahedronGeometry(1, 1),
@@ -23,12 +23,13 @@ function batches(parent, clip) {
   const dummy = new T.Object3D(),
     up = new T.Vector3(0, 1, 0),
     direction = new T.Vector3()
+  let anchor = null
   function item(kind, x, y, z, sx, sy, sz, color, yaw = 0) {
     dummy.position.set(x, y, z)
     dummy.rotation.set(0, yaw, 0)
     dummy.scale.set(sx, sy, sz)
     dummy.updateMatrix()
-    parts[kind].push([dummy.matrix.clone(), color])
+    parts[kind].push([dummy.matrix.clone(), color, anchor])
   }
   function join(kind, a, b, radius, color, width = radius) {
     direction.set(b[0] - a[0], b[1] - a[1], b[2] - a[2])
@@ -37,7 +38,7 @@ function batches(parent, clip) {
     dummy.quaternion.setFromUnitVectors(up, direction.normalize())
     dummy.scale.set(radius, length, width)
     dummy.updateMatrix()
-    parts[kind].push([dummy.matrix.clone(), color])
+    parts[kind].push([dummy.matrix.clone(), color, anchor])
   }
   function finish() {
     for (const [kind, geometry] of Object.entries(shapes)) {
@@ -51,6 +52,37 @@ function batches(parent, clip) {
         side: T.DoubleSide,
         clippingPlanes: [clip],
       })
+      const pivots = records.flatMap(([, , root]) =>
+        root ? [...root, 1] : [0, 0, 0, 0],
+      )
+      geometry.setAttribute(
+        'windRoot',
+        new T.InstancedBufferAttribute(new Float32Array(pivots), 4),
+      )
+      material.onBeforeCompile = (shader) => {
+        shader.uniforms.weatherTime = weather.time
+        shader.uniforms.weatherTouch = weather.disturbance
+        shader.vertexShader =
+          `
+          attribute vec4 windRoot;
+          uniform float weatherTime;
+          uniform vec4 weatherTouch;
+        ` +
+          shader.vertexShader.replace(
+            '#include <begin_vertex>',
+            `
+          #include <begin_vertex>
+          vec3 point=(instanceMatrix*vec4(position,1.)).xyz;
+          float lift=clamp(point.y-windRoot.y,0.,2.4);
+          float gust=sin(weatherTime*2.1+windRoot.x*.81+windRoot.z*.66);
+          float dist=distance(windRoot.xz,weatherTouch.xy);
+          float touch=sin(weatherTouch.z*13.-dist*.72)*exp(-dist*.7)
+            * (1.-smoothstep(.1,2.3,weatherTouch.z))*weatherTouch.w;
+          vec3 bend=vec3(gust*.026+touch*.32,0.,gust*.013-touch*.12);
+          transformed+=inverse(mat3(instanceMatrix))*bend*lift*lift*windRoot.w;
+        `,
+          )
+      }
       const mesh = new T.InstancedMesh(geometry, material, records.length)
       records.forEach(([matrix, color], i) => {
         mesh.setMatrixAt(i, matrix)
@@ -59,12 +91,19 @@ function batches(parent, clip) {
       parent.add(mesh)
     }
   }
-  return { item, join, finish }
+  return {
+    item,
+    join,
+    finish,
+    root(value) {
+      anchor = value
+    },
+  }
 }
 
-export function plantSite(parent, id, clip) {
+export function plantSite(parent, id, clip, weather) {
   const rng = random(173),
-    b = batches(parent, clip),
+    b = batches(parent, clip, weather),
     yAt = (x, z) => ground(id, x, z)
   const sheet = document.createElement('canvas')
   sheet.width = sheet.height = 1024
@@ -90,6 +129,7 @@ export function plantSite(parent, id, clip) {
   function grass(x, z, size, showHeads) {
     shadow(x, z, size * 0.94)
     const y = yAt(x, z) - 0.06
+    b.root([x, y, z])
     const count = Math.round(14 + size * 18)
     const sedge = id === 'tundra'
     const palette = sedge
@@ -149,6 +189,7 @@ export function plantSite(parent, id, clip) {
     }
   }
   function tree(x, z, s) {
+    b.root([x, yAt(x, z) + 1.7 * s, z])
     shadow(x, z, s * 1.75)
     const y = yAt(x, z),
       origin = [x, y + 1.16 * s, z]
@@ -236,6 +277,7 @@ export function plantSite(parent, id, clip) {
     } else if (rng() > 0.27) grass(x, z, 0.13 + rng() * 0.4, rng() > 0.62)
   }
   for (let i = 0; i < 84; i++) {
+    b.root(null)
     const x = (rng() - 0.5) * 21,
       z = (rng() - 0.5) * 10,
       s = (0.05 + rng() ** 3 * 0.48) * (id === 'namib' ? 0.55 : 1)
@@ -265,12 +307,14 @@ export function plantSite(parent, id, clip) {
 
 export function roots(parent) {
   const rng = random(918)
-  for (const plant of plants) {
+  const flow = plants.map((plant) => {
     const points = []
+    const paths = []
     for (let i = 0; i < 22; i++) {
       const side = i % 2 ? 1 : -1,
         reach = (0.22 + rng() * 1.32) * plant.size
       let prev = [plant.x, ground('namib', plant.x, 0.2) - 0.025, 0.22]
+      const path = [prev]
       for (let j = 1; j <= 6; j++) {
         const t = j / 6,
           x = plant.x + side * reach * t
@@ -280,6 +324,7 @@ export function roots(parent) {
           0.13 * t +
           rng() * 0.045
         const here = [x, y, 0.22]
+        path.push(here)
         points.push(...prev, ...here)
         if (j % 2 === 0)
           points.push(
@@ -290,6 +335,7 @@ export function roots(parent) {
           )
         prev = here
       }
+      if (i % 3 === 0) paths.push(path)
     }
     const geo = new T.BufferGeometry()
     geo.setAttribute('position', new T.Float32BufferAttribute(points, 3))
@@ -298,5 +344,40 @@ export function roots(parent) {
       new T.LineBasicMaterial({ color: '#f1c18b' }),
     )
     parent.add(fan)
-  }
+    const position = new T.BufferAttribute(
+      new Float32Array(paths.length * 3),
+      3,
+    )
+    const drops = new T.BufferGeometry()
+    drops.setAttribute('position', position)
+    const light = new T.PointsMaterial({
+      color: '#b8ffee',
+      size: 0.13,
+      transparent: true,
+      depthWrite: false,
+    })
+    const traces = new T.Points(drops, light)
+    traces.frustumCulled = false
+    parent.add(traces)
+    return (intake, time) => {
+      traces.visible = intake.uptake > 0.12
+      light.opacity = intake.uptake
+      if (!traces.visible) return
+      paths.forEach((path, i) => {
+        const step = (1 - ((time * 0.57 + i * 0.37) % 1)) * 5.99
+        const index = Math.floor(step),
+          t = step - index
+        const a = path[index],
+          b = path[index + 1]
+        position.setXYZ(
+          i,
+          a[0] + (b[0] - a[0]) * t,
+          a[1] + (b[1] - a[1]) * t,
+          0.23,
+        )
+      })
+      position.needsUpdate = true
+    }
+  })
+  return (intake, time) => flow.forEach((draw, i) => draw(intake[i], time))
 }

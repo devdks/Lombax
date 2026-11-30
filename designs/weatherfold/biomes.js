@@ -5,7 +5,8 @@ export const biomes = {
     title: ['Dune', 'Wick'],
     region: 'Namib Sand Sea',
     label: 'Fog desert',
-    intro: 'Draw the Atlantic fog through a stand of dune grass.',
+    intro:
+      'Watch Atlantic fog feed the dune grass. Tap the sand to send a gust.',
     action: 'Draw the fog',
     from: 'Coast',
     to: 'Inland',
@@ -46,7 +47,8 @@ export const biomes = {
     title: ['Root', 'Tide'],
     region: 'Caribbean mangrove fringe',
     label: 'Mangrove creek',
-    intro: 'Lift the tide over the mudflat and follow a school of young fish.',
+    intro:
+      'Follow young fish through two tides. Tap the creek to startle the school.',
     action: 'Lift the tide',
     from: 'Low water',
     to: 'High water',
@@ -91,7 +93,7 @@ export const biomes = {
     title: ['Thaw', 'Pocket'],
     region: 'Arctic coastal tundra',
     label: 'Arctic tundra',
-    intro: 'Move a tundra hollow from spring snow into summer thaw.',
+    intro: 'Watch frost lift from the hollow. Tap the surface to disturb it.',
     action: 'Advance the thaw',
     from: 'Spring',
     to: 'Summer',

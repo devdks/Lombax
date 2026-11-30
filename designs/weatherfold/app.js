@@ -1,5 +1,5 @@
 import { biomes } from './biomes.js'
-import { clamp } from './transect.js'
+import { sampleDay, observeDay, secondsPerHour } from './day.js'
 import { makeRelief } from './relief.js'
 import { makeProfile } from './profile.js'
 
@@ -12,15 +12,19 @@ const choose = $('biome'),
   pin = $('pin')
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 const states = new Map()
-let id,
-  p = 0,
-  cut = false,
-  playing = false,
-  frame = 0,
-  last = 0,
-  time = 0,
-  dirty = true
-let night = false
+let id
+let hours = 4
+let season = 0.64
+let preview = null
+let cut = false
+let playing = !reduced.matches
+let lighting = null
+let frame = 0
+let last = 0
+let time = 0
+let reactionTime = 0
+let dirty = true
+let state
 let canvas = $('land')
 let lastPin = ''
 function pinAt(x, y, text) {
@@ -28,10 +32,6 @@ function pinAt(x, y, text) {
   if (key === lastPin) return
   lastPin = key
   pin.hidden = !text
-  pin.setAttribute(
-    'aria-label',
-    cut ? 'Return to the surface at ' + text : 'Inspect ' + text,
-  )
   pin.style.left = x + 'px'
   pin.style.top = y + 'px'
   if (pin.lastElementChild.textContent !== text)
@@ -51,74 +51,74 @@ try {
 }
 
 function describe() {
-  const bio = biomes[id],
-    [phase, report] = bio.status(p, cut)
+  const bio = biomes[id]
+  const [phase, report] =
+    preview === null ? observeDay(id, state, cut) : bio.status(preview, cut)
   if ($('phase').textContent !== phase) $('phase').textContent = phase
   if ($('report').textContent !== report) $('report').textContent = report
-  canvas.setAttribute('aria-label', bio.region + '. ' + phase + '. ' + report)
-  const value = Math.round(100 * p)
-  slider.value = value
-  slider.style.setProperty('--value', value + '%')
-  slider.setAttribute('aria-valuetext', value + ' percent. ' + phase)
+  const minutes = Math.floor(state.hour * 12) * 5
+  const clock = [Math.floor(minutes / 60), minutes % 60]
+    .map((n) => String(n).padStart(2, '0'))
+    .join(':')
+  const label =
+    (preview === null
+      ? 'Day ' + (1 + Math.floor(hours / 24)) + ' · ' + clock
+      : 'Manual preview') + (playing ? '' : ' · Paused')
+  if ($('clock').textContent !== label) $('clock').textContent = label
+  const value = Math.round(100 * state.progress)
+  if (slider.style.getPropertyValue('--value') !== value + '%') {
+    slider.value = value
+    slider.style.setProperty('--value', value + '%')
+    slider.setAttribute('aria-valuetext', value + ' percent')
+  }
+}
+
+function apply() {
+  state = sampleDay(id, hours, preview, season)
   inspect.setAttribute('aria-pressed', String(cut))
-  $('lens').textContent = cut ? 'Back to surface' : bio.inspect
-  const passage = {
-    namib: 'fog pass',
-    mangrove: 'flood tide',
-    tundra: 'summer thaw',
-  }[id]
+  $('lens').textContent = cut ? 'Back to surface' : biomes[id].inspect
   play.setAttribute(
     'aria-label',
-    (playing
-      ? 'Pause'
-      : p >= 1
-        ? reduced.matches
-          ? 'Reset'
-          : 'Replay'
-        : reduced.matches
-          ? 'Complete'
-          : 'Play') +
-      ' ' +
-      passage,
+    (playing ? 'Pause' : 'Resume') + ' daily cycle',
   )
-  play.firstElementChild.textContent = playing ? 'Ⅱ' : p >= 1 ? '↺' : '▶'
-}
-function apply(value, section = cut) {
-  p = clamp(value)
-  cut = section
-  relief.set(p, cut)
-  describe()
+  play.firstElementChild.textContent = playing ? 'Ⅱ' : '▶'
   dirty = true
   wake()
 }
+
 function wake() {
   if (!frame && !document.hidden) frame = requestAnimationFrame(tick)
 }
+
 function tick(stamp) {
   frame = 0
   const dt = last ? Math.min(0.12, (stamp - last) / 1000) : 0
   last = stamp
-  if (!reduced.matches) time += dt
-  if (playing) {
-    p = clamp(p + dt / 10)
-    if (p >= 1) playing = false
-    relief.set(p, cut)
-    describe()
-    dirty = true
+  if (playing && !note.open) {
+    hours += dt / secondsPerHour
+    state = sampleDay(id, hours, preview, season)
   }
-  const ambient = !reduced.matches && (id !== 'tundra' || p > 0.17)
-  if (dirty || ambient) {
-    relief.draw(time)
+  if (playing && !reduced.matches && !note.open) time += dt
+  if (reactionTime > 0) {
+    reactionTime -= dt
+    if (reactionTime <= 0) $('reaction').textContent = ''
+  }
+  if (dirty || playing || reactionTime > 0 || relief.settling) {
+    const dark = lighting ?? state.dark
+    document.body.classList.toggle('night', dark > 0.58)
+    relief.light(dark)
+    relief.set(state.progress, cut, state)
+    relief.draw(time, dt, reduced.matches)
+    describe()
     dirty = false
   }
-  if (playing || ambient) wake()
+  if (playing || reactionTime > 0 || relief.settling) wake()
 }
 function select(key, writeHash) {
   if (!Object.hasOwn(biomes, key)) key = 'namib'
-  if (id) states.set(id, { p, cut })
+  if (id) states.set(id, { hours, preview, season, cut })
   id = key
   const bio = biomes[id]
-  playing = false
   time = 0
   last = 0
   choose.value = id
@@ -139,16 +139,26 @@ function select(key, writeHash) {
   document.title = bio.title.join(' ') + ' · Weatherfold'
   const saved = states.get(id)
   relief.choose(id)
-  apply(saved?.p ?? 0, saved?.cut ?? false)
+  hours = saved?.hours ?? 4
+  season = saved?.season ?? 0.64
+  preview = playing ? null : (saved?.preview ?? null)
+  cut = saved?.cut ?? false
+  reactionTime = 0
+  $('reaction').textContent = ''
+  apply()
 }
 choose.addEventListener('change', () => select(choose.value, true))
 $('night').addEventListener('click', () => {
-  night = !night
-  document.body.classList.toggle('night', night)
-  $('night').setAttribute('aria-pressed', String(night))
-  relief.light(night)
-  dirty = true
-  wake()
+  lighting = lighting === null ? 1 : lighting === 1 ? 0 : null
+  const button = $('night')
+  button.setAttribute('aria-pressed', String(lighting === 1))
+  button.lastChild.textContent =
+    lighting === 1
+      ? ' Day view'
+      : lighting === 0
+        ? ' Follow clock'
+        : ' Night view'
+  apply()
 })
 for (const [control, amount] of [
   ['left', -1],
@@ -164,41 +174,61 @@ window.addEventListener('hashchange', () =>
   select(location.hash.slice(1), false),
 )
 slider.addEventListener('input', () => {
-  playing = false
-  apply(Number(slider.value) / 100)
-})
-inspect.addEventListener('click', () => apply(p, !cut))
-pin.addEventListener('click', () => apply(p, !cut))
-play.addEventListener('click', () => {
-  if (reduced.matches) {
+  const value = Number(slider.value) / 100
+  if (id === 'tundra') season = value
+  else {
+    preview = value
     playing = false
-    apply(p >= 1 ? 0 : 1)
-    return
   }
-  if (p >= 1) p = 0
+  apply()
+})
+inspect.addEventListener('click', () => {
+  cut = !cut
+  apply()
+})
+play.addEventListener('click', () => {
   playing = !playing
+  if (playing) preview = null
   last = 0
-  apply(p)
+  apply()
 })
-let drag
+
+function disturb(x, y) {
+  const effect = relief.disturb(x, y, reduced.matches)
+  if (!effect) return
+  $('reaction').textContent = effect
+  reactionTime = 3.8
+  dirty = true
+  wake()
+}
+let touchStart
 canvas.addEventListener('pointerdown', (event) => {
-  if (!event.isPrimary || event.button !== 0) return
-  drag = { x: event.clientX, p }
-  canvas.setPointerCapture(event.pointerId)
+  if (event.isPrimary && event.button === 0)
+    touchStart = { x: event.clientX, y: event.clientY }
 })
-canvas.addEventListener('pointermove', (event) => {
-  if (!drag || !canvas.hasPointerCapture(event.pointerId)) return
-  playing = false
-  apply(drag.p + (event.clientX - drag.x) / (canvas.clientWidth * 0.65))
+canvas.addEventListener('pointercancel', () => {
+  touchStart = undefined
 })
-canvas.addEventListener('lostpointercapture', () => {
-  drag = undefined
+canvas.addEventListener('pointerup', (event) => {
+  if (!event.isPrimary || !touchStart) return
+  const distance = Math.hypot(
+    event.clientX - touchStart.x,
+    event.clientY - touchStart.y,
+  )
+  touchStart = undefined
+  if (distance > 9) return
+  const bounds = canvas.getBoundingClientRect()
+  disturb(
+    (event.clientX - bounds.left) / bounds.width,
+    (event.clientY - bounds.top) / bounds.height,
+  )
 })
-$('fieldnote').addEventListener('click', () => {
-  playing = false
-  describe()
-  note.showModal()
+canvas.addEventListener('keydown', (event) => {
+  if (!['Enter', ' '].includes(event.key)) return
+  event.preventDefault()
+  if (!event.repeat) disturb()
 })
+$('fieldnote').addEventListener('click', () => note.showModal())
 note.addEventListener('click', (event) => {
   if (
     event.target === note &&
@@ -210,10 +240,8 @@ note.addEventListener('click', (event) => {
     note.close()
 })
 reduced.addEventListener('change', () => {
-  if (reduced.matches && playing) {
-    playing = false
-    apply(1)
-  } else apply(p)
+  if (reduced.matches) playing = false
+  apply()
 })
 document.addEventListener('visibilitychange', () => {
   last = 0

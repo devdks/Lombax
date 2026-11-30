@@ -4,11 +4,20 @@ const vary = `
 varying vec3 site;
 varying vec3 n;
 uniform float progress, edge, time, night;
+uniform float frost;
+uniform vec3 moisture;
+uniform vec4 disturbance;
 uniform int biome;
 float hash(vec2 p) {return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 float band(float t, float width) {
   float aa=fwidth(t);
   return (1.-smoothstep(width,width+aa,abs(fract(t)-.5))) * (1.-smoothstep(.25,.85,aa));
+}
+float echo(vec2 pos) {
+  float age=disturbance.z;
+  float front=distance(pos,disturbance.xy)-age*1.62;
+  return disturbance.w * (1.-smoothstep(.05,.20,abs(front)))
+    * (.64+.36*cos(front*24.)) * (1.-smoothstep(.35,3.2,age));
 }
 vec3 air(vec3 c) {
   vec3 moon=c*vec3(.43,.54,.78)+vec3(.035,.041,.082);
@@ -32,12 +41,13 @@ vec3 c=mix(vec3(.49,.245,.19),vec3(.98,.734,.47),smoothstep(-.12,.90,sun));
 float contour=band(p*4.25+.06*sin(x*2.+z),.028);
 float ripple=band(7.*z+2.3*x+1.8*sin(.9*x+z*.24)+.55*sin(z*1.8+x*.8),.082);
 c+=vec3(.075,.066,.045)*contour + ripple*.038 + .019*sin(p*3.4);
-float front=progress*20.-10.;
 float bases[3]; bases[0]=-6.2; bases[1]=.3; bases[2]=6.1;
 for(int i=0;i<3;i++) {
-  float damp=smoothstep(.3,2.9,front-bases[i])*exp(-dot(vec2(x-bases[i],z)*vec2(1.4,1.8),vec2(x-bases[i],z)));
+  float damp=moisture[i]*exp(-dot(vec2(x-bases[i],z)*vec2(1.4,1.8),vec2(x-bases[i],z)));
   c=mix(c,vec3(.40,.30,.21),damp*.77);
-}`
+}
+c+=vec3(.28,.19,.093)*echo(vec2(x,z))*(.3+.7*hash(floor(vec2(x,z)*32.)));
+`
 
 const marsh = `
 float h=site.y;
@@ -46,6 +56,7 @@ float wet=1.-smoothstep(level,level+.38,h);
 vec3 c=mix(vec3(.41,.44,.29),vec3(.73,.65,.45),smoothstep(.35,.98,n.y)*.8+.15*sin(x));
 c=mix(c,vec3(.29,.395,.31),wet*.78);
 c+=.065*band(h*8.,.042)+.03*sin(z*2.+x)+.022*sin(x*4.3+z*2.);
+c+=vec3(.22,.25,.16)*echo(vec2(x,z))*.8;
 `
 
 const fell = `
@@ -56,15 +67,22 @@ vec3 land=mix(vec3(.40,.40,.26),vec3(.67,.59,.38),moss);
 land=mix(land,vec3(.39,.285,.26),smoothstep(.6,1.,sin(x*1.7+z*.67))*.54);
 float footprint=.45+.18*sin(x*.56+z*.3)+.17*cos(z*1.13-x*.4)-.12*h+.07*sin(x*2.2+z)+.025*sin(z*5.+x);
 float snow=smoothstep(progress-.04,progress+.045,footprint);
+float hoar=frost*smoothstep(.18,.72,.54-.17*h+.25*sin(x*.8+z*1.3));
+hoar *= 1.-disturbance.w*exp(-distance(site.xz,disturbance.xy)*3.)*(1.-smoothstep(.2,3.,disturbance.z));
+snow=max(snow,hoar*.91);
 vec3 c=mix(land,mix(vec3(.62,.71,.75),vec3(.95,.94,.855),lit),snow);
 c*=.74+.33*lit;
 c+=band(h*5.,.036)*.046;
+c+=vec3(.14,.18,.12)*echo(site.xz);
 `
 
 export function materials(id) {
   const tag = ['namib', 'mangrove', 'tundra'].indexOf(id)
   const uniforms = {
     night: { value: 0 },
+    frost: { value: 0 },
+    moisture: { value: new T.Vector3() },
+    disturbance: { value: new T.Vector4(0, 0, 0, 0) },
     progress: { value: 0 },
     edge: { value: 5.7 },
     time: { value: 0 },
@@ -105,7 +123,7 @@ export function materials(id) {
         c+=.024*sin(bedding*6.28)+.017*sin(lay*15.)+band(bedding,.065)*.052;
         float bases[3]; bases[0]=-6.2; bases[1]=.3; bases[2]=6.1;
         for(int i=0;i<3;i++){
-          float caught=smoothstep(.3,2.9,20.*progress-10.-bases[i]);
+          float caught=moisture[i];
           vec2 delta=vec2((x-bases[i])/1.4,(d-.34)/.83);
           float footprint=(1.-smoothstep(.1,1.,length(delta)/max(.02,sqrt(caught))))*caught;
           c=mix(c,vec3(.18,.28,.26),footprint*step(edge,1.));
@@ -123,6 +141,7 @@ export function materials(id) {
         c=mix(peat,frozen,ice)+lamina*.05;
       }
       float floorBand=site.y+.035*sin(x*.6+site.z*.45);
+      c+=.10*echo(site.xz)*(1.-smoothstep(.04,.5,d));
       c=mix(c,c*.62,1.-smoothstep(-2.21,-2.14,floorBand));
       c+=vec3(.12,.1,.075)*(1.-smoothstep(.026,.045,abs(floorBand+2.37)));
       c+=(hash(floor(vec2((x+site.z)*85.,site.y*65.)))-.5)*.055;
@@ -163,10 +182,23 @@ export function materials(id) {
       float drift=sin(z*3.6-time*1.6+side*6.+sin(side*8.));
       float calm=sin(z*15.+.7*sin(x*2.7-time*.42)+x*2.3);
       float ripples=biome==1?filament*smoothstep(.18,.92,drift):smoothstep(.84,.97,calm)*smoothstep(.2,.9,sin(x*4.-time*1.3+z*2.));
-      c+=vec3(.19,.205,.17)*ripples;
+      c+=vec3(.19,.205,.17)*ripples*(biome==2?1.-frost:1.);
+      if(biome==2) {
+        float ice=frost*(.68+.22*sin(x*2.+sin(z*2.4)));
+        float split=sin(x*2.5+z*3.4+1.2*sin(z*3.3))*sin(z*4.1-x*2.);
+        float chip=disturbance.w*(1.-smoothstep(.2,3.4,disturbance.z))
+          *(1.-smoothstep(.3,.92,distance(site.xz,disturbance.xy)+split*.22));
+        ice*=1.-chip*.9;
+        c=mix(c,vec3(.66,.76,.80)+.12*band(split*1.7,.045),ice);
+      }
+      c=mix(c,vec3(.88,.95,.88),echo(site.xz)*.65);
       c+=.024*sin(z*3.4+side*.5-time*.3);
       c=mix(c,vec3(.88,.88,.72),(1.-smoothstep(.012,.063,d))*.7);
-      float opacity=(edge<1. && biome==1)?mix(.27,.94,smoothstep(.02,1.8,edge-z)):1.;
+      float opacity=1.;
+      if(biome==1) {
+        opacity=mix(.52,.91,smoothstep(.15,1.22,d));
+        if(edge<1.) opacity=min(opacity,mix(.27,.94,smoothstep(.02,1.8,edge-z)));
+      }
       gl_FragColor=vec4(air(c),opacity);
     }`,
     waterVert,

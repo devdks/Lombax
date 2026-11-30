@@ -1,5 +1,5 @@
 import { biomes, ground, tideLevel, schoolX } from './biomes.js'
-import { plants, frontAt, harvest } from './transect.js'
+import { plants, frontAt } from './transect.js'
 
 // An elevation profile of the same sites for devices without WebGL.
 export function makeProfile(canvas, onPin) {
@@ -8,7 +8,9 @@ export function makeProfile(canvas, onPin) {
     p = 0,
     cut = false,
     w,
-    h
+    h,
+    state,
+    touch
   function resize() {
     w = canvas.clientWidth
     h = canvas.clientHeight
@@ -17,7 +19,7 @@ export function makeProfile(canvas, onPin) {
     canvas.height = h * ratio
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
   }
-  function draw() {
+  function draw(_time, dt, still) {
     const meta = biomes[id],
       scale = Math.min(w / 25, h / 11),
       sx = (x) => w / 2 + x * scale
@@ -47,7 +49,7 @@ export function makeProfile(canvas, onPin) {
         ? '#cb9567'
         : id === 'mangrove'
           ? '#758369'
-          : p < 0.4
+          : p < 0.4 || state.frost > 0.45
             ? '#dce2d9'
             : '#919573',
     )
@@ -63,10 +65,10 @@ export function makeProfile(canvas, onPin) {
               : '#686977',
       )
     if (id === 'namib') {
-      for (const plant of plants) {
+      for (const [i, plant] of plants.entries()) {
         const x = sx(plant.x),
           y = sy(land(plant.x)),
-          wet = harvest(plant.x, p)
+          wet = state.intake[i]
         for (let j = -5; j <= 5; j++) {
           ctx.strokeStyle = '#686b3c'
           ctx.lineWidth = 2
@@ -80,7 +82,8 @@ export function makeProfile(canvas, onPin) {
           )
           ctx.stroke()
           if (cut) {
-            ctx.strokeStyle = wet.roots > 0.2 ? '#83b4ad' : '#f7d399'
+            ctx.strokeStyle =
+              wet.damp > 0.2 || wet.uptake > 0.2 ? '#83b4ad' : '#f7d399'
             ctx.beginPath()
             ctx.moveTo(x, y)
             ctx.lineTo(
@@ -91,6 +94,8 @@ export function makeProfile(canvas, onPin) {
           }
         }
       }
+      ctx.save()
+      ctx.globalAlpha = state.fogOpacity
       const x = sx(frontAt(p)),
         y = sy(land(frontAt(p)) + 0.85)
       const fog = ctx.createRadialGradient(x, y, 0, x, y, scale * 2.3)
@@ -98,11 +103,16 @@ export function makeProfile(canvas, onPin) {
       fog.addColorStop(1, '#e5ece700')
       ctx.fillStyle = fog
       ctx.fillRect(x - scale * 2.3, y - scale * 2.3, scale * 4.6, scale * 4.6)
+      ctx.restore()
     } else {
       const mangrove = id === 'mangrove',
         level = mangrove ? tideLevel(p) : -0.54 + 0.59 * p
       if (mangrove || p > 0.17) {
-        ctx.fillStyle = mangrove ? '#51978b' : '#7aa9b0'
+        ctx.fillStyle = mangrove
+          ? '#51978b'
+          : state.frost > 0.45
+            ? '#bad2da'
+            : '#7aa9b0'
         for (let px = 0; px < w; px += 2) {
           const base = sy(land((px - w / 2) / scale))
           if (base > sy(level)) ctx.fillRect(px, sy(level), 2, base - sy(level))
@@ -152,24 +162,54 @@ export function makeProfile(canvas, onPin) {
           '#8eaeb6',
         )
     }
+    if (touch) {
+      touch.age += dt
+      if (touch.age >= 3.6) touch = null
+      else {
+        const age = still ? 0.55 : touch.age
+        const radius = 4 + age * 22
+        ctx.beginPath()
+        ctx.ellipse(touch.x, touch.y, radius, radius * 0.39, 0, 0, Math.PI * 2)
+        ctx.lineWidth = 2
+        ctx.strokeStyle = id === 'namib' ? '#ffdaa3' : '#d5f5db'
+        ctx.globalAlpha = 1 - age / 3.6
+        ctx.stroke()
+      }
+    }
     ctx.restore()
     onPin(-300, 0, '')
   }
   return {
     choose(key) {
       id = key
+      touch = null
       resize()
     },
-    set(progress, section) {
+    set(progress, section, daily) {
       p = progress
       cut = section
+      state = daily
     },
     resize,
     draw,
     light(night) {
-      canvas.style.filter = night
-        ? 'brightness(.65) sepia(.25) hue-rotate(175deg)'
-        : ''
+      canvas.style.filter = `brightness(${1 - night * 0.35}) sepia(${night * 0.25}) hue-rotate(${night * 175}deg)`
+    },
+    disturb(u = 0.5, v = 0.49) {
+      const scale = Math.min(w / 25, h / 11),
+        x = (u * w - w / 2) / scale
+      if (Math.abs(x) > 11 || v < 0.16 || v > 0.79) return ''
+      touch = { x: u * w, y: v * h, age: 0 }
+      return id === 'namib'
+        ? 'Loose sand lifts and settles.'
+        : id === 'mangrove'
+          ? 'A shiver crosses the creek profile.'
+          : state.frost > 0.5
+            ? 'The frost surface shivers.'
+            : 'Ripples spread and fade.'
+    },
+    get settling() {
+      return !!touch
     },
   }
 }

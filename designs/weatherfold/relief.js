@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { ground, tideLevel, schoolX } from './biomes.js'
-import { plants, frontAt, harvest, clamp } from './transect.js'
+import { plants, frontAt, clamp } from './transect.js'
 import { materials } from './materials.js'
 import { plantSite, roots, random } from './life.js'
 
@@ -121,19 +121,19 @@ function fogBank(parent) {
     }
     return { plant, beads }
   })
-  return (p, t, cut) => {
-    const front = frontAt(p)
+  return (state, t, cut) => {
+    const front = frontAt(state.progress)
     for (const { s, dx, z, rise } of sprites) {
       const x = Math.max(
         -9.45,
         Math.min(9.45, front + dx + 0.1 * Math.sin(t * 0.59 + z)),
       )
-      s.visible = !cut || z < cutEdge
+      s.visible = state.fogOpacity > 0.01 && (!cut || z < cutEdge)
       s.position.set(x, ground('namib', x, z) + rise, z)
-      s.material.opacity = 0.71 * (1 - 0.6 * clamp((p - 0.87) / 0.13))
+      s.material.opacity = 0.71 * state.fogOpacity
     }
-    for (const { plant, beads } of dew) {
-      const { blades } = harvest(plant.x, p)
+    for (const [i, { plant, beads }] of dew.entries()) {
+      const { blades } = state.intake[i]
       for (const { bead, dx, dz, phase } of beads) {
         const slide = 1 - ((t * 0.32 + phase) % 1)
         bead.visible = phase < blades && (!cut || dz < cutEdge)
@@ -172,10 +172,19 @@ function school(parent) {
       dz: (rng() - 0.5) * 0.5,
     })
   }
-  return (p, t, cut) => {
+  return (state, t, cut, touch, scatter) => {
+    const p = state.progress
     for (const { body, dx, dy, dz } of fish) {
-      const x = schoolX(p) + dx + 0.14 * Math.sin(t * 0.8 + dx * 7)
-      const z = cut ? 0.25 + dz * 0.11 : dz
+      const spread = 1 + 0.35 * p
+      const flee = scatter
+        ? Math.sin(Math.PI * clamp(touch.z / 3.5) ** 0.55) * 2.2
+        : 0
+      const x =
+        schoolX(p) +
+        dx * (spread + flee) -
+        flee * 0.36 +
+        0.24 * Math.sin(t * 1.2 + dx * 7)
+      const z = cut ? 0.25 + dz * 0.11 : dz * (1 + p + flee)
       const bed = ground('mangrove', x, z),
         level = tideLevel(p)
       body.position.set(
@@ -183,8 +192,53 @@ function school(parent) {
         Math.min(level - 0.027, Math.max(bed + 0.055, level - 0.17 - dy)),
         z,
       )
-      body.scale.setScalar(cut ? 1.35 : 1)
+      body.visible = bed < level - 0.05
+      body.rotation.y = state.ebb ? Math.PI : 0
+      body.scale.setScalar(cut ? 1.35 : 0.9 + p * 0.3)
     }
+  }
+}
+
+function windblownSand(parent) {
+  const rng = random(103)
+  const grains = Array.from({ length: 88 }, () => [
+    rng() * Math.PI * 2,
+    rng(),
+    rng(),
+  ])
+  const position = new T.BufferAttribute(new Float32Array(grains.length * 3), 3)
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute('position', position)
+  const material = new T.PointsMaterial({
+    color: '#f6d7a1',
+    size: 0.084,
+    transparent: true,
+    depthWrite: false,
+  })
+  const mist = new T.Points(geometry, material)
+  mist.frustumCulled = false
+  parent.add(mist)
+  return (touch, edge) => {
+    mist.visible = touch.w > 0
+    if (!mist.visible) return
+    const age = touch.z
+    material.opacity = 0.76 * (1 - clamp(age / 2.6))
+    grains.forEach(([bearing, spread, lift], i) => {
+      const sweep = (0.3 + spread * 1.45) * age
+      const x = touch.x + Math.cos(bearing) * sweep + age * 0.28
+      const z = touch.y + Math.sin(bearing) * sweep
+      const y =
+        ground('namib', x, z) +
+        0.03 +
+        Math.sin(Math.PI * clamp(age / 2.6)) * lift * 0.52
+      position.setXYZ(
+        i,
+        x,
+        y,
+        Math.abs(x) < halfWidth && z > -frontEdge && z < edge ? z : 200,
+      )
+    })
+    position.needsUpdate = true
   }
 }
 
@@ -214,7 +268,13 @@ export function makeRelief(canvas, onPin) {
     fans,
     effects,
     cut = false,
-    progress = 0
+    progress = 0,
+    state,
+    topMesh,
+    drawRoots,
+    scatter = false,
+    touchAge = 0,
+    gust
   let width,
     height,
     angleStep = -1,
@@ -243,7 +303,8 @@ export function makeRelief(canvas, onPin) {
     scene.add(world)
     program = materials(id)
     const top = topography(id)
-    world.add(new T.Mesh(top, program.terrain))
+    topMesh = new T.Mesh(top, program.terrain)
+    world.add(topMesh)
     if (id !== 'namib') world.add(new T.Mesh(top, program.water))
     walls = [frontEdge, cutEdge].map(
       (z) => new T.Mesh(wall(id, z), program.face),
@@ -254,34 +315,45 @@ export function makeRelief(canvas, onPin) {
         ? []
         : [frontEdge, cutEdge].map((z) => tideWindow(id, z, program.uniforms))
     for (const face of waterFaces) world.add(face)
-    program.uniforms.shade = { value: plantSite(world, id, clip) }
+    program.uniforms.shade = {
+      value: plantSite(world, id, clip, program.uniforms),
+    }
     fans = new T.Group()
     world.add(fans)
-    if (id === 'namib') roots(fans)
+    drawRoots = id === 'namib' ? roots(fans) : null
+    gust = id === 'namib' ? windblownSand(world) : null
+    scatter = false
     effects =
       id === 'namib'
         ? fogBank(world)
         : id === 'mangrove'
           ? school(world)
           : () => {}
-    set(progress, cut)
     light(isNight)
     resize()
   }
   function light(night) {
     isNight = night
     program.uniforms.night.value = Number(night)
-    ambient.color.set(night ? 0xaac6f2 : 0xfff2d8)
-    ambient.intensity = night ? 0.64 : 1.48
-    sun.color.set(night ? 0xd5e6ff : 0xffeed5)
-    sun.intensity = night ? 1.27 : 2
-    sun.position.set(night ? 12 : -12, night ? 9 : 14, -6)
+    ambient.color.copy(dayAmbient).lerp(nightAmbient, night)
+    ambient.intensity = 1.48 - 0.84 * night
+    sun.color.copy(daySun).lerp(nightSun, night)
+    sun.intensity = 2 - 0.73 * night
+    sun.position.set(-12 + 24 * night, 14 - 5 * night, -6)
   }
-  function set(p, section) {
+  const dayAmbient = new T.Color(0xfff2d8),
+    nightAmbient = new T.Color(0xaac6f2)
+  const daySun = new T.Color(0xffeed5),
+    nightSun = new T.Color(0xd5e6ff)
+  function set(p, section, daily) {
     progress = p
     cut = section
-    if (!program) return
+    state = daily
     program.uniforms.progress.value = p
+    program.uniforms.frost.value = id === 'tundra' ? daily.frost : 0
+    program.uniforms.moisture.value.set(
+      ...daily.intake.map((plant) => plant.damp),
+    )
     clip.constant = program.uniforms.edge.value = cut ? cutEdge : frontEdge
     fans.visible = cut
     walls.forEach((m, i) => {
@@ -333,9 +405,17 @@ export function makeRelief(canvas, onPin) {
     renderer.setSize(width, height, false)
   }
   const pin = new T.Vector3()
-  function draw(t) {
+  function draw(t, dt, still) {
+    const touch = program.uniforms.disturbance.value
+    if (touch.w) {
+      touchAge += dt
+      touch.z = still ? 0.6 : touchAge
+      if (touchAge > 3.6) touch.w = 0
+    }
     program.uniforms.time.value = t
-    effects(progress, t, cut)
+    effects(state, t, cut, touch, scatter && !still)
+    gust?.(touch, cut ? cutEdge : frontEdge)
+    if (cut) drawRoots?.(state.intake, t)
     let x, z, y, label
     if (id === 'namib') {
       const chosen =
@@ -344,7 +424,7 @@ export function makeRelief(canvas, onPin) {
       z = cut ? 0.2 : 0
       y = ground(id, x, z) + (cut ? -0.46 : chosen.size * 1.22)
       label = cut
-        ? harvest(x, progress).roots > 0.2
+        ? state.intake[plants.indexOf(chosen)].damp > 0.2
           ? 'Damp root fan'
           : 'Dry root fan'
         : chosen.name
@@ -373,5 +453,78 @@ export function makeRelief(canvas, onPin) {
     angleStep = Math.max(-4, Math.min(4, angleStep + delta))
     resize()
   }
-  return { choose, set, resize, draw, turn, light }
+  const ray = new T.Raycaster(),
+    screen = new T.Vector2(),
+    hit = new T.Vector3()
+  const waterPlane = new T.Plane(new T.Vector3(0, 1, 0), 0)
+  function disturb(u, v, still) {
+    let x =
+        id === 'mangrove' ? schoolX(progress) : id === 'tundra' ? -0.6 : 0.3,
+      z = -0.05,
+      wet = false
+    const level =
+      id === 'mangrove' ? tideLevel(progress) : -0.54 + 0.59 * progress
+    const hasWater = id === 'mangrove' || (id === 'tundra' && progress >= 0.17)
+    const inside = (x, z) =>
+      Math.abs(x) <= halfWidth &&
+      z >= -frontEdge &&
+      z <= (cut ? cutEdge : frontEdge)
+    if (u !== undefined) {
+      ray.setFromCamera(screen.set(u * 2 - 1, 1 - v * 2), camera)
+      waterPlane.constant = -level
+      const surface = ray
+        .intersectObject(topMesh)
+        .find(({ point }) => inside(point.x / world.scale.x, point.z))
+      const water = hasWater && ray.ray.intersectPlane(waterPlane, hit)
+      const wx = hit.x / world.scale.x,
+        wz = hit.z
+      wet =
+        !!water &&
+        inside(wx, wz) &&
+        ground(id, wx, wz) < level &&
+        (!surface || ray.ray.origin.distanceTo(hit) < surface.distance)
+      if (wet) {
+        x = wx
+        z = wz
+      } else if (surface) {
+        x = surface.point.x / world.scale.x
+        z = surface.point.z
+      } else if (cut) {
+        const face = ray.intersectObject(walls[1])[0]
+        if (!face) return ''
+        x = face.point.x / world.scale.x
+        z = face.point.z
+      } else return ''
+    } else wet = hasWater && ground(id, x, z) < level
+    scatter =
+      id === 'mangrove' && wet && Math.hypot(x - schoolX(progress), z) < 4
+    touchAge = 0
+    program.uniforms.disturbance.value.set(x, z, still ? 0.6 : 0, 1)
+    if (id === 'namib') return 'A gust ruffles the sand and nearby grass.'
+    if (id === 'mangrove')
+      return scatter
+        ? 'The fish scatter, then find one another again.'
+        : wet
+          ? 'Ripples spread across the creek.'
+          : 'A loose patch of mud shivers and settles.'
+    if (state.frost > 0.48)
+      return wet
+        ? 'The ice skin breaks into a widening ring.'
+        : 'A patch of frost lifts in the breeze.'
+    return wet
+      ? 'Ripples cross the meltwater.'
+      : 'The sedges bend and spring back.'
+  }
+  return {
+    choose,
+    set,
+    resize,
+    draw,
+    turn,
+    light,
+    disturb,
+    get settling() {
+      return !!program?.uniforms.disturbance.value.w
+    },
+  }
 }

@@ -32,13 +32,21 @@
       <div class="heading">
         <div class="region"><i></i><span id="region">Namib Sand Sea</span></div>
         <h1 id="site-title">Dune <em>Wick</em></h1>
-        <p id="intro">Draw the Atlantic fog through a stand of dune grass.</p>
+        <p id="intro">
+          Watch Atlantic fog feed the dune grass. Tap the sand to send a gust.
+        </p>
       </div>
       <div class="specimen">
-        <canvas id="land" aria-label="Interactive landscape relief"></canvas>
-        <button id="pin" type="button" aria-label="Inspect the coastal tussock">
+        <canvas
+          id="land"
+          tabindex="0"
+          aria-label="Disturb the landscape"
+          aria-describedby="intro"
+        ></canvas>
+        <p id="reaction" role="status"></p>
+        <div id="pin" aria-hidden="true">
           <i></i><span></span>
-        </button>
+        </div>
       </div>
       <div class="foot">
         <div class="section-row">
@@ -69,7 +77,8 @@
           </button>
         </div>
         <div class="instruments">
-          <div class="observation" role="status" aria-atomic="true">
+          <div class="observation">
+            <span class="eyebrow" id="clock"></span>
             <h2 id="phase">Before landfall</h2>
             <p id="report">
               Three grass tussocks stand in the path of the fog.
@@ -77,7 +86,7 @@
           </div>
           <div class="transport">
             <div class="drive">
-              <button id="play" aria-label="Play fog pass">
+              <button id="play" aria-label="Pause daily cycle">
                 <span aria-hidden="true">▶</span>
               </button>
               <div class="track">
@@ -102,8 +111,9 @@
         <h2 id="note-title"></h2>
         <p id="note-text"></p>
         <p class="model">
-          This relief compresses the terrain and time so you can follow one
-          passage.
+          One day takes about 72 seconds. The timing and scale are illustrative.
+          In the tundra, the thaw slider sets the season while frost follows the
+          clock.
         </p>
         <a id="source">Read the source ↗</a>
       </dialog>
