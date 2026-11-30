@@ -1,0 +1,177 @@
+import * as T from 'three'
+
+const vary = `
+varying vec3 site;
+varying vec3 n;
+uniform float progress, edge, time, night;
+uniform int biome;
+float hash(vec2 p) {return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+float band(float t, float width) {
+  float aa=fwidth(t);
+  return (1.-smoothstep(width,width+aa,abs(fract(t)-.5))) * (1.-smoothstep(.25,.85,aa));
+}
+vec3 air(vec3 c) {
+  vec3 moon=c*vec3(.43,.54,.78)+vec3(.035,.041,.082);
+  return mix(c,moon,night);
+}
+`
+
+const vertex = `
+varying vec3 site;
+varying vec3 n;
+void main() {
+  site=position; n=normal;
+  vec4 eye=modelViewMatrix*vec4(position,1.);
+  gl_Position=projectionMatrix*eye;
+}`
+
+const sand = `
+float p=site.y;
+float sun=dot(normalize(n),normalize(vec3(mix(-.72,.72,night),.55,-.25)));
+vec3 c=mix(vec3(.49,.245,.19),vec3(.98,.734,.47),smoothstep(-.12,.90,sun));
+float contour=band(p*4.25+.06*sin(x*2.+z),.028);
+float ripple=band(7.*z+2.3*x+1.8*sin(.9*x+z*.24)+.55*sin(z*1.8+x*.8),.082);
+c+=vec3(.075,.066,.045)*contour + ripple*.038 + .019*sin(p*3.4);
+float front=progress*20.-10.;
+float bases[3]; bases[0]=-6.2; bases[1]=.3; bases[2]=6.1;
+for(int i=0;i<3;i++) {
+  float damp=smoothstep(.3,2.9,front-bases[i])*exp(-dot(vec2(x-bases[i],z)*vec2(1.4,1.8),vec2(x-bases[i],z)));
+  c=mix(c,vec3(.40,.30,.21),damp*.77);
+}`
+
+const marsh = `
+float h=site.y;
+float level=-.72+progress*1.99;
+float wet=1.-smoothstep(level,level+.38,h);
+vec3 c=mix(vec3(.41,.44,.29),vec3(.73,.65,.45),smoothstep(.35,.98,n.y)*.8+.15*sin(x));
+c=mix(c,vec3(.29,.395,.31),wet*.78);
+c+=.065*band(h*8.,.042)+.03*sin(z*2.+x)+.022*sin(x*4.3+z*2.);
+`
+
+const fell = `
+float h=site.y;
+float lit=dot(normalize(n),normalize(vec3(-.62,.76,-.29)));
+float moss=.5+.5*sin(x*1.2+sin(z*2.1))*cos(z*.87+x*.33);
+vec3 land=mix(vec3(.40,.40,.26),vec3(.67,.59,.38),moss);
+land=mix(land,vec3(.39,.285,.26),smoothstep(.6,1.,sin(x*1.7+z*.67))*.54);
+float footprint=.45+.18*sin(x*.56+z*.3)+.17*cos(z*1.13-x*.4)-.12*h+.07*sin(x*2.2+z)+.025*sin(z*5.+x);
+float snow=smoothstep(progress-.04,progress+.045,footprint);
+vec3 c=mix(land,mix(vec3(.62,.71,.75),vec3(.95,.94,.855),lit),snow);
+c*=.74+.33*lit;
+c+=band(h*5.,.036)*.046;
+`
+
+export function materials(id) {
+  const tag = ['namib', 'mangrove', 'tundra'].indexOf(id)
+  const uniforms = {
+    night: { value: 0 },
+    progress: { value: 0 },
+    edge: { value: 5.7 },
+    time: { value: 0 },
+    biome: { value: tag },
+  }
+  const material = (fragment, vert = vertex) =>
+    new T.ShaderMaterial({
+      uniforms,
+      vertexShader: vert,
+      fragmentShader: vary + fragment,
+      side: T.DoubleSide,
+    })
+  const terrain = material(`
+    uniform sampler2D shade;
+    void main(){
+      float x=site.x,z=site.z;
+      if(z>edge)discard;
+      ${[sand, marsh, fell][tag]}
+      c*=mix(vec3(1.),texture2D(shade,clamp(site.xz/64.+.5,0.,1.)).rgb,.46);
+      c+=(hash(floor(site.xz*88.))-.5)*.032;
+      gl_FragColor=vec4(air(c),1.);
+    }`)
+  const face = material(
+    `
+    varying float depth;
+    void main(){
+      float x=site.x, d=depth;
+      float lay=d+.145*sin(.7*x+d*.7)+.14*sin(.29*x-d*.32);
+      float lamina=band(lay*2.9+.12*sin(x*.9),.055);
+      vec3 c;
+      if(biome==0){
+        c=mix(vec3(.77,.49,.32),vec3(.65,.385,.25),smoothstep(.17,.23,lay));
+        c=mix(c,vec3(.55,.305,.225),smoothstep(.61,.65,lay));
+        c=mix(c,vec3(.69,.42,.29),smoothstep(1.10,1.16,lay+.13*sin(x*.46)));
+        c=mix(c,vec3(.48,.26,.21),smoothstep(1.63,1.67,lay));
+        c=mix(c,vec3(.40,.20,.18),smoothstep(2.75,2.84,lay));
+        float bedding=lay*2.4+.18*sin(x*.34+lay*.9)+.10*x;
+        c+=.024*sin(bedding*6.28)+.017*sin(lay*15.)+band(bedding,.065)*.052;
+        float bases[3]; bases[0]=-6.2; bases[1]=.3; bases[2]=6.1;
+        for(int i=0;i<3;i++){
+          float caught=smoothstep(.3,2.9,20.*progress-10.-bases[i]);
+          vec2 delta=vec2((x-bases[i])/1.4,(d-.34)/.83);
+          float footprint=(1.-smoothstep(.1,1.,length(delta)/max(.02,sqrt(caught))))*caught;
+          c=mix(c,vec3(.18,.28,.26),footprint*step(edge,1.));
+        }
+      }else if(biome==1){
+        c=mix(vec3(.31,.34,.235),vec3(.115,.21,.20),smoothstep(0.,3.,d));
+        c+=.033*sin(lay*7.)+.025*sin(lay*17.)+lamina*.05;
+      }else{
+        float thaw=.14+progress*(1.28+.20*sin(x*.66));
+        float ice=smoothstep(thaw,thaw+.045,d);
+        vec3 peat=mix(vec3(.33,.27,.23),vec3(.20,.21,.205),smoothstep(.05,.65,d));
+        vec3 frozen=mix(vec3(.345,.39,.43),vec3(.48,.62,.64),.5+.5*sin(lay*3.));
+        float lens=band(lay*1.17+.15*sin(x*1.2),.086)*smoothstep(-.6,.55,sin(x*.43+lay*.72));
+        frozen+=vec3(.23,.25,.22)*lens;
+        c=mix(peat,frozen,ice)+lamina*.05;
+      }
+      float floorBand=site.y+.035*sin(x*.6+site.z*.45);
+      c=mix(c,c*.62,1.-smoothstep(-2.21,-2.14,floorBand));
+      c+=vec3(.12,.1,.075)*(1.-smoothstep(.026,.045,abs(floorBand+2.37)));
+      c+=(hash(floor(vec2((x+site.z)*85.,site.y*65.)))-.5)*.055;
+      gl_FragColor=vec4(air(c),1.);
+    }`,
+    vertex
+      .replace(
+        'void main()',
+        'attribute float burial; varying float depth; void main()',
+      )
+      .replace('site=position;', 'depth=burial; site=position;'),
+  )
+
+  // The water shares the sampled bed elevation, including at the section face.
+  const waterVert = vertex
+    .replace(
+      'void main()',
+      'uniform float progress; varying float bed; void main()',
+    )
+    .replace(
+      'site=position;',
+      `bed=position.y; site=position; site.y=${tag === 1 ? '-.72+1.99*progress' : '-.54+.59*progress'};`,
+    )
+    .replace('vec4(position,1.)', 'vec4(site,1.)')
+  const water = material(
+    `
+    varying float bed;
+    void main(){
+      float d=site.y-bed;
+      if(site.z>edge || d<0. || (biome==2 && progress<.17)) discard;
+      float x=site.x,z=site.z;
+      vec3 deep=biome==1?vec3(.09,.38,.395):vec3(.25,.41,.46);
+      vec3 shoal=biome==1?vec3(.49,.74,.63):vec3(.67,.78,.77);
+      vec3 c=mix(shoal,deep,smoothstep(0.,1.15,d));
+      float side=x+4.7-1.65*sin(z*.43)-.7*sin(z*.82);
+      float lane=side*13.+1.8*sin(z*2.2+side*2.)+.68*sin(z*4.-time*.65);
+      float filament=1.-smoothstep(.08,.38+fwidth(lane),abs(sin(lane)));
+      float drift=sin(z*3.6-time*1.6+side*6.+sin(side*8.));
+      float calm=sin(z*15.+.7*sin(x*2.7-time*.42)+x*2.3);
+      float ripples=biome==1?filament*smoothstep(.18,.92,drift):smoothstep(.84,.97,calm)*smoothstep(.2,.9,sin(x*4.-time*1.3+z*2.));
+      c+=vec3(.19,.205,.17)*ripples;
+      c+=.024*sin(z*3.4+side*.5-time*.3);
+      c=mix(c,vec3(.88,.88,.72),(1.-smoothstep(.012,.063,d))*.7);
+      float opacity=(edge<1. && biome==1)?mix(.27,.94,smoothstep(.02,1.8,edge-z)):1.;
+      gl_FragColor=vec4(air(c),opacity);
+    }`,
+    waterVert,
+  )
+  water.transparent = true
+  water.depthWrite = false
+  return { uniforms, terrain, face, water }
+}

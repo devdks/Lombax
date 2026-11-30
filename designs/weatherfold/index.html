@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#efcda5" />
+    <link rel="icon" href="data:," />
+    <meta
+      name="description"
+      content="Handle the fog, tide and thaw in three living relief landscapes. Open the ground to see where each change goes."
+    />
+    <title>Weatherfold — Three living reliefs</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main id="field" aria-labelledby="site-title">
+      <header>
+        <a class="back" href="../"><span aria-hidden="true">←</span> Vault</a>
+        <span class="atlas">Weatherfold</span>
+        <label class="choose"
+          ><span class="eyebrow">Biome</span>
+          <select id="biome" aria-label="Change biome">
+            <option value="namib">Fog desert</option>
+            <option value="mangrove">Mangrove creek</option>
+            <option value="tundra">Arctic tundra</option></select
+          ><span class="chevron" aria-hidden="true">⌄</span>
+        </label>
+      </header>
+      <div class="heading">
+        <div class="region"><i></i><span id="region">Namib Sand Sea</span></div>
+        <h1 id="site-title">Dune <em>Wick</em></h1>
+        <p id="intro">Draw the Atlantic fog through a stand of dune grass.</p>
+      </div>
+      <div class="specimen">
+        <canvas id="land" aria-label="Interactive landscape relief"></canvas>
+        <button id="pin" type="button" aria-label="Inspect the coastal tussock">
+          <i></i><span></span>
+        </button>
+      </div>
+      <div class="foot">
+        <div class="section-row">
+          <div class="view-tools">
+            <button
+              type="button"
+              id="left"
+              class="turn"
+              aria-label="Turn model left"
+            >
+              ↶
+            </button>
+            <button
+              type="button"
+              id="right"
+              class="turn"
+              aria-label="Turn model right"
+            >
+              ↷
+            </button>
+            <button type="button" id="night" aria-pressed="false">
+              <span aria-hidden="true">☾</span> Night view
+            </button>
+          </div>
+          <button id="inspect" aria-pressed="false">
+            <span class="layers" aria-hidden="true">◈</span
+            ><span id="lens">Split the dune</span>
+          </button>
+        </div>
+        <div class="instruments">
+          <div class="observation" role="status" aria-atomic="true">
+            <h2 id="phase">Before landfall</h2>
+            <p id="report">
+              Three grass tussocks stand in the path of the fog.
+            </p>
+          </div>
+          <div class="transport">
+            <div class="drive">
+              <button id="play" aria-label="Play fog pass">
+                <span aria-hidden="true">▶</span>
+              </button>
+              <div class="track">
+                <label id="action" for="progress">Draw the fog</label>
+                <input type="range" id="progress" min="0" max="100" value="0" />
+                <div class="ends" aria-hidden="true">
+                  <span id="from">Coast</span><span id="to">Inland</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <button id="fieldnote">
+          Field notes <span aria-hidden="true">↗</span>
+        </button>
+      </div>
+      <dialog id="note">
+        <form method="dialog">
+          <button aria-label="Close field notes">×</button>
+        </form>
+        <p class="eyebrow">Field notes</p>
+        <h2 id="note-title"></h2>
+        <p id="note-text"></p>
+        <p class="model">
+          This relief compresses the terrain and time so you can follow one
+          passage.
+        </p>
+        <a id="source">Read the source ↗</a>
+      </dialog>
+    </main>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

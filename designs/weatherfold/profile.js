@@ -1,0 +1,175 @@
+import { biomes, ground, tideLevel, schoolX } from './biomes.js'
+import { plants, frontAt, harvest } from './transect.js'
+
+// An elevation profile of the same sites for devices without WebGL.
+export function makeProfile(canvas, onPin) {
+  const ctx = canvas.getContext('2d')
+  let id,
+    p = 0,
+    cut = false,
+    w,
+    h
+  function resize() {
+    w = canvas.clientWidth
+    h = canvas.clientHeight
+    const ratio = Math.min(devicePixelRatio, 2)
+    canvas.width = w * ratio
+    canvas.height = h * ratio
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+  }
+  function draw() {
+    const meta = biomes[id],
+      scale = Math.min(w / 25, h / 11),
+      sx = (x) => w / 2 + x * scale
+    const sy = (y) => h * 0.53 - y * scale,
+      land = (x) => ground(id, x, 0.2)
+    ctx.clearRect(0, 0, w, h)
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(sx(-11), 0, 22 * scale, sy(-2.55))
+    ctx.clip()
+    function fillBelow(fn, color) {
+      ctx.beginPath()
+      ctx.moveTo(0, h)
+      for (let px = 0; px <= w + 3; px += 3)
+        ctx.lineTo(px, sy(fn((px - w / 2) / scale)))
+      ctx.lineTo(w, h)
+      ctx.fillStyle = color
+      ctx.fill()
+    }
+    fillBelow(
+      (x) => ground(id, x, -8) * 0.8 + 2.2,
+      id === 'namib' ? '#dba67b' : id === 'mangrove' ? '#90a58a' : '#aaaeb0',
+    )
+    fillBelow(
+      land,
+      id === 'namib'
+        ? '#cb9567'
+        : id === 'mangrove'
+          ? '#758369'
+          : p < 0.4
+            ? '#dce2d9'
+            : '#919573',
+    )
+    for (let i = 1; i < 7; i++)
+      fillBelow(
+        (x) => land(x) - i * 0.45 - 0.12 * Math.sin(x * 0.9 + i),
+        i % 2
+          ? meta.earth
+          : id === 'namib'
+            ? '#955e44'
+            : id === 'mangrove'
+              ? '#47635c'
+              : '#686977',
+      )
+    if (id === 'namib') {
+      for (const plant of plants) {
+        const x = sx(plant.x),
+          y = sy(land(plant.x)),
+          wet = harvest(plant.x, p)
+        for (let j = -5; j <= 5; j++) {
+          ctx.strokeStyle = '#686b3c'
+          ctx.lineWidth = 2
+          ctx.beginPath()
+          ctx.moveTo(x, y)
+          ctx.quadraticCurveTo(
+            x + j * scale * 0.07,
+            y - scale * 1.1,
+            x + j * scale * 0.15,
+            y - scale * (1.4 - Math.abs(j) * 0.1),
+          )
+          ctx.stroke()
+          if (cut) {
+            ctx.strokeStyle = wet.roots > 0.2 ? '#83b4ad' : '#f7d399'
+            ctx.beginPath()
+            ctx.moveTo(x, y)
+            ctx.lineTo(
+              x + j * scale * 0.24,
+              y + (0.36 + Math.abs(j) * 0.03) * scale,
+            )
+            ctx.stroke()
+          }
+        }
+      }
+      const x = sx(frontAt(p)),
+        y = sy(land(frontAt(p)) + 0.85)
+      const fog = ctx.createRadialGradient(x, y, 0, x, y, scale * 2.3)
+      fog.addColorStop(0, '#e6eeeadf')
+      fog.addColorStop(1, '#e5ece700')
+      ctx.fillStyle = fog
+      ctx.fillRect(x - scale * 2.3, y - scale * 2.3, scale * 4.6, scale * 4.6)
+    } else {
+      const mangrove = id === 'mangrove',
+        level = mangrove ? tideLevel(p) : -0.54 + 0.59 * p
+      if (mangrove || p > 0.17) {
+        ctx.fillStyle = mangrove ? '#51978b' : '#7aa9b0'
+        for (let px = 0; px < w; px += 2) {
+          const base = sy(land((px - w / 2) / scale))
+          if (base > sy(level)) ctx.fillRect(px, sy(level), 2, base - sy(level))
+        }
+      }
+      if (mangrove) {
+        for (const x of [-1.6, 4.9, 8.9]) {
+          const y = land(x)
+          ctx.lineWidth = scale * 0.085
+          ctx.strokeStyle = '#5b513a'
+          for (const side of [-1, 0, 1]) {
+            ctx.beginPath()
+            ctx.moveTo(sx(x), sy(y + 2))
+            ctx.quadraticCurveTo(
+              sx(x),
+              sy(y + 0.9),
+              sx(x + side),
+              sy(land(x + side)),
+            )
+            ctx.stroke()
+          }
+          ctx.fillStyle = '#4d7655'
+          ctx.beginPath()
+          ctx.ellipse(sx(x), sy(y + 2), scale * 1.15, scale * 0.62, 0, 0, 7)
+          ctx.fill()
+        }
+        if (cut) {
+          ctx.fillStyle = '#e0ebcc'
+          for (let i = 0; i < 10; i++) {
+            const x = schoolX(p) + 0.55 * Math.sin(i * 1.5)
+            ctx.beginPath()
+            ctx.ellipse(
+              sx(x),
+              sy(level - 0.14 - (i % 3) * 0.065),
+              scale * 0.1,
+              scale * 0.037,
+              0,
+              0,
+              7,
+            )
+            ctx.fill()
+          }
+        }
+      } else if (cut)
+        fillBelow(
+          (x) => land(x) - 0.14 - p * (1.28 + 0.2 * Math.sin(x * 0.66)),
+          '#8eaeb6',
+        )
+    }
+    ctx.restore()
+    onPin(-300, 0, '')
+  }
+  return {
+    choose(key) {
+      id = key
+      resize()
+    },
+    set(progress, section) {
+      p = progress
+      cut = section
+    },
+    resize,
+    draw,
+    light(night) {
+      canvas.style.filter = night
+        ? 'brightness(.65) sepia(.25) hue-rotate(175deg)'
+        : ''
+    },
+  }
+}
