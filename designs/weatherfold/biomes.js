@@ -1,6 +1,21 @@
 import { harvest, plants } from './transect.js'
 
 export const biomes = {
+  vesper: {
+    title: ['Vesper', 'Hollow'],
+    region: 'The umberwood',
+    label: 'Vesper Hollow',
+    start: 1.23,
+    intro: 'Three pale crowns in a clearing. Stay a moment. You can touch them.',
+    action: 'Choose a moment',
+    from: 'Earlier',
+    to: 'Later',
+    inspect: 'Open the hollow',
+    earth: '#33443f',
+    accent: '#e5c4ba',
+    note: 'The crowns have been counted here each dusk for longer than anyone remembers. There are always three. The watch begins at the western tree.',
+    model: 'An invented woodland in miniature. Each passage takes 18 seconds on the exhibit clock. Choose a moment to hold it still, or open the hollow and watch from the same spot.',
+  },
   needlewake: {
     title: ['Needlewake', 'Basin'],
     region: 'Orris · Iron moon',

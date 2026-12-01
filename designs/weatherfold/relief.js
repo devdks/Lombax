@@ -14,6 +14,7 @@ import { makeReefLife, reefShoal } from './reef.js'
 import { makeFrogs, makeNocturnalReef } from './fauna.js'
 import { makeHeadland } from './headland.js'
 import { makeBasin } from './iron-basin.js'
+import { makeGrove } from './vesper-grove.js'
 
 const halfWidth = 11,
   frontEdge = 5.3,
@@ -317,11 +318,13 @@ export function makeRelief(canvas, onPin) {
     world = new T.Group()
     scene.add(world)
     siteRelief =
-      key === 'needlewake'
-        ? makeBasin(world, clip)
-        : key === 'bellows'
-          ? makeHeadland(world, clip)
-          : null
+      key === 'vesper'
+        ? makeGrove(world, clip)
+        : key === 'needlewake'
+          ? makeBasin(world, clip)
+          : key === 'bellows'
+            ? makeHeadland(world, clip)
+            : null
     if (siteRelief) {
       program = null
       resize()
@@ -418,7 +421,8 @@ export function makeRelief(canvas, onPin) {
         Math.cos(yaw) * Math.cos(tilt),
       )
       .multiplyScalar(38)
-    world.scale.x = id === 'needlewake' ? 1.12 : 1.12 - 0.48 * compact
+    world.scale.x =
+      id === 'needlewake' || id === 'vesper' ? 1.12 : 1.12 - 0.48 * compact
     camera.lookAt(0, 0, 0)
     camera.updateMatrixWorld()
     // Fit the entire specimen, including its plinth and tallest canopy, at
@@ -434,15 +438,19 @@ export function makeRelief(canvas, onPin) {
         bellows: 7.1,
         needlewake: 7.15,
       }[id] ?? 2.05
-    for (const x of [-halfWidth, halfWidth])
-      for (const z of [-frontEdge, frontEdge]) {
-        for (const y of [baseHeight, crown]) {
-          corner
-            .set(x * world.scale.x, y, z)
-            .applyMatrix4(camera.matrixWorldInverse)
-          bound.expandByPoint(new T.Vector2(corner.x, corner.y))
-        }
-      }
+    function projectCorner(x, y, z) {
+      corner
+        .set(x * world.scale.x, y, z)
+        .applyMatrix4(camera.matrixWorldInverse)
+      bound.expandByPoint(new T.Vector2(corner.x, corner.y))
+    }
+    if (siteRelief?.envelope) {
+      for (const p of siteRelief.envelope) projectCorner(p.x, p.y, p.z)
+    } else {
+      for (const x of [-halfWidth, halfWidth])
+        for (const z of [-frontEdge, frontEdge])
+          for (const y of [baseHeight, crown]) projectCorner(x, y, z)
+    }
     const center = bound.getCenter(new T.Vector2()),
       size = bound.getSize(new T.Vector2())
     const halfH = Math.max(size.y / 0.93, size.x / (0.87 * aspect)) / 2

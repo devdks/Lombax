@@ -4,6 +4,7 @@ import { makeRelief } from './relief.js'
 import { makeProfile } from './profile.js'
 import { nextSwellStage } from './bellows.js'
 import { nextPassStage } from './needlewake.js'
+import { describeClearing, nextVesperStage, passageHours } from './vesper.js'
 
 const $ = (id) => document.getElementById(id)
 const choose = $('biome'),
@@ -55,6 +56,11 @@ try {
 
 function describe() {
   const bio = biomes[id]
+  if (id === 'vesper') {
+    const scene = describeClearing(state.passage, cut)
+    if (canvas.getAttribute('aria-description') !== scene)
+      canvas.setAttribute('aria-description', scene)
+  }
   const [phase, report] =
     preview === null || id === 'jungle' || id === 'reef'
       ? observeDay(id, state, cut)
@@ -66,11 +72,13 @@ function describe() {
     .map((n) => String(n).padStart(2, '0'))
     .join(':')
   const label =
-    (id === 'needlewake'
-      ? 'Orbit ' + (state.pass.lap + 1)
-      : preview === null
-        ? 'Day ' + (1 + Math.floor(hours / 24)) + ' · ' + clock
-        : 'Manual preview') + (playing ? '' : ' · Paused')
+    (id === 'vesper'
+      ? 'Watch ' + (state.passage.lap + 1)
+      : id === 'needlewake'
+        ? 'Orbit ' + (state.pass.lap + 1)
+        : preview === null
+          ? 'Day ' + (1 + Math.floor(hours / 24)) + ' · ' + clock
+          : 'Manual preview') + (playing ? '' : ' · Paused')
   if ($('clock').textContent !== label) $('clock').textContent = label
   const value = Math.round(
     100 *
@@ -92,7 +100,11 @@ function apply() {
   play.setAttribute(
     'aria-label',
     (playing ? 'Pause' : 'Resume') +
-      (id === 'needlewake' ? ' orbit' : ' daily cycle'),
+      (id === 'vesper'
+        ? ' watch'
+        : id === 'needlewake'
+          ? ' orbit'
+          : ' daily cycle'),
   )
   play.firstElementChild.textContent = playing ? 'Ⅱ' : '▶'
   dirty = true
@@ -131,6 +143,7 @@ function select(key, writeHash) {
   if (!Object.hasOwn(biomes, key)) key = 'namib'
   if (id) states.set(id, { hours, preview, season, cut })
   id = key
+  canvas.removeAttribute('aria-description')
   const bio = biomes[id]
   time = 0
   last = 0
@@ -152,16 +165,22 @@ function select(key, writeHash) {
   document.querySelector('#note .model').textContent = bio.model ?? defaultModel
   $('source').hidden = !bio.source
   if (bio.source) $('source').href = bio.source
-  $('step-swell').hidden = id !== 'bellows' && id !== 'needlewake'
+  $('step-swell').hidden = !['bellows', 'needlewake', 'vesper'].includes(id)
   $('step-label').textContent =
-    id === 'needlewake' ? 'Next orbital stage' : 'Next swell stage'
+    id === 'vesper'
+      ? 'Next moment'
+      : id === 'needlewake'
+        ? 'Next orbital stage'
+        : 'Next swell stage'
   canvas.setAttribute(
     'aria-label',
-    id === 'needlewake'
-      ? 'Touch the basin, or press Enter to disturb the sand or a feeding siftcup'
-      : id === 'bellows'
-        ? 'Tap the coast, or press Enter to disturb a vent'
-        : 'Disturb the landscape',
+    id === 'vesper'
+      ? 'Touch the clearing, or press Enter to touch a crown'
+      : id === 'needlewake'
+        ? 'Touch the basin, or press Enter to disturb the sand or a feeding siftcup'
+        : id === 'bellows'
+          ? 'Tap the coast, or press Enter to disturb a vent'
+          : 'Disturb the landscape',
   )
   document.title = bio.title.join(' ') + ' · Weatherfold'
   const saved = states.get(id)
@@ -204,7 +223,11 @@ window.addEventListener('hashchange', () =>
 )
 slider.addEventListener('input', () => {
   const value = Number(slider.value) / 100
-  if (id === 'tundra' || id === 'bellows' || id === 'needlewake') season = value
+  if (id === 'vesper') {
+    playing = false
+    hours = (state.passage.lap + Math.min(value, 0.99999)) * passageHours
+  } else if (id === 'tundra' || id === 'bellows' || id === 'needlewake')
+    season = value
   else {
     preview = value
     playing = false
@@ -217,7 +240,12 @@ inspect.addEventListener('click', () => {
 })
 $('step-swell').addEventListener('click', () => {
   playing = false
-  hours = id === 'needlewake' ? nextPassStage(hours) : nextSwellStage(hours)
+  hours =
+    id === 'vesper'
+      ? nextVesperStage(hours)
+      : id === 'needlewake'
+        ? nextPassStage(hours)
+        : nextSwellStage(hours)
   apply()
 })
 play.addEventListener('click', () => {

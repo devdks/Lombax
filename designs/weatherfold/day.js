@@ -1,6 +1,7 @@
 import { clamp, frontAt, plants } from './transect.js'
 import { swellAt, describeSwell } from './bellows.js'
 import { passAt, describePass } from './needlewake.js'
+import { passageAt } from './vesper.js'
 
 export const secondsPerHour = 3
 const smooth = (a, b, x) => {
@@ -25,6 +26,10 @@ export function sampleDay(id, hours, preview, season, reefLight = null) {
   const hour = hours % 24
   const day = Math.floor(hours / 24)
   const dark = 1 - smooth(4.2, 7, hour) + smooth(17.7, 20.4, hour)
+  if (id === 'vesper') {
+    const passage = passageAt(hours)
+    return { hour, dark: 0.32, progress: passage.phase, passage }
+  }
   if (id === 'needlewake')
     return { hour, dark: 0.12, progress: season, pass: passAt(hours, season) }
   if (id === 'bellows')
@@ -120,6 +125,10 @@ export function sampleDay(id, hours, preview, season, reefLight = null) {
 }
 
 export function observeDay(id, state, cut) {
+  if (id === 'vesper')
+    return cut
+      ? ['Inside the hollow', 'Follow the three crowns down through the moss.']
+      : ['The evening watch', 'From the old thorn to the far bank, all three are in sight.']
   if (id === 'needlewake') return describePass(state.pass, cut)
   if (id === 'bellows') return describeSwell(state.swell, cut)
   const { progress: p, hour, frost, frostStrength, intake, ebb } = state

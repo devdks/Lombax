@@ -686,67 +686,83 @@ body[data-biome='needlewake'] #field::before {
   margin-left: 1em;
 }
 @media (orientation: portrait) and (max-height: 650px) {
-  body[data-biome='needlewake'] #field {
+  body:is([data-biome='needlewake'], [data-biome='vesper']) #field {
     min-height: min(535px, 100svh);
   }
-  body[data-biome='needlewake'] .heading {
+  body:is([data-biome='needlewake'], [data-biome='vesper']) .heading {
     padding-top: 12px;
   }
-  body[data-biome='needlewake'] h1 {
+  body:is([data-biome='needlewake'], [data-biome='vesper']) h1 {
     font-size: clamp(40px, 12vw, 55px);
   }
-  body[data-biome='needlewake'] .section-row {
+  body:is([data-biome='needlewake'], [data-biome='vesper']) .section-row {
     margin-bottom: 4px;
   }
 }
 @media (orientation: landscape) and (max-height: 550px) {
-  body[data-biome='needlewake'] #field {
+  body:is([data-biome='needlewake'], [data-biome='vesper']) #field {
     --side: clamp(12px, 2.8vw, 30px);
     grid-template-columns: minmax(200px, 36%) 1fr;
     grid-template-rows: 36px minmax(0, 1fr) auto 40px;
     column-gap: 8px;
   }
-  body[data-biome='needlewake'] .heading {
+  body:is([data-biome='needlewake'], [data-biome='vesper']) .heading {
     margin-left: var(--side);
   }
-  body[data-biome='needlewake'] h1 {
+  body:is([data-biome='needlewake'], [data-biome='vesper']) h1 {
     font-size: clamp(28px, 4.7vw, 42px);
   }
-  body[data-biome='needlewake'] .specimen {
+  body:is([data-biome='needlewake'], [data-biome='vesper']) .specimen {
     grid-area: 2 / 2 / 4 / 3;
   }
-  body[data-biome='needlewake'] .foot {
+  body:is([data-biome='needlewake'], [data-biome='vesper']) .foot {
     display: contents;
   }
-  body[data-biome='needlewake'] .section-row {
+  body:is([data-biome='needlewake'], [data-biome='vesper']) .section-row {
     grid-area: 4 / 2;
     margin: 0 var(--side) 4px 0;
   }
-  body[data-biome='needlewake'] .instruments {
+  body:is([data-biome='needlewake'], [data-biome='vesper']) .instruments {
     grid-area: 3 / 1;
     display: grid;
     gap: 7px;
     margin-left: var(--side);
     padding-top: 5px;
   }
-  body[data-biome='needlewake'] .transport {
+  body:is([data-biome='needlewake'], [data-biome='vesper']) .transport {
     width: 100%;
   }
-  body[data-biome='needlewake'] .drive {
+  body:is([data-biome='needlewake'], [data-biome='vesper']) .drive {
     gap: 10px;
   }
-  body[data-biome='needlewake'] #play {
+  body:is([data-biome='needlewake'], [data-biome='vesper']) #play {
     width: 32px;
     height: 32px;
   }
-  body[data-biome='needlewake'] .note-tools {
+  body:is([data-biome='needlewake'], [data-biome='vesper']) .note-tools {
     grid-area: 4 / 1;
     display: flex;
     align-items: center;
     margin-left: var(--side);
   }
-  body[data-biome='needlewake'] #step-swell {
+  body:is([data-biome='needlewake'], [data-biome='vesper']) #step-swell {
     font-size: 11px;
     margin-left: 6px;
   }
+}
+
+body[data-biome='vesper'] #field {
+  background: #282930 url('./vesper-wood.webp') center 43% / cover no-repeat;
+}
+body[data-biome='vesper'].night #field {
+  background-color: #9c9fb4;
+  background-blend-mode: multiply;
+}
+body[data-biome='vesper'] h1 em { color: #e0c3c4; }
+@media (orientation: landscape) and (max-height: 550px) {
+  body[data-biome='vesper'] #field {
+    grid-template-rows: 44px minmax(0, 1fr) auto 42px;
+  }
+  body[data-biome='vesper'] header { height: 44px; }
+  body[data-biome='vesper'] .choose select { padding-block: 8px; }
 }
