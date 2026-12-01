@@ -9,16 +9,19 @@
     <link rel="stylesheet" href="./style.css">
   </head>
   <body>
-    <header class="topline shell">
-      <a class="back" href="../"><span aria-hidden="true">←</span> Back to Lombax</a>
-      <button class="edit" id="edit-plan" type="button"><span class="edit-icon" aria-hidden="true"></span> Edit plan</button>
+    <header class="topline">
+      <a class="back" href="../" aria-label="Back to Lombax"><span aria-hidden="true">←</span> <span><span class="back-prefix">Back to </span>Lombax</span></a>
+      <div class="top-actions">
+        <button class="text-action" type="button" aria-haspopup="dialog" aria-controls="schedule-dialog" data-open-dialog>Schedule</button>
+        <button class="edit" id="edit-plan" type="button" aria-haspopup="dialog" aria-controls="plan-dialog"><span class="edit-icon" aria-hidden="true"></span> Edit plan</button>
+      </div>
     </header>
-    <main class="shell">
+    <main class="workspace">
       <section class="intro" aria-labelledby="page-title">
         <div class="intro-copy">
-          <p class="eyebrow"><span class="mark" aria-hidden="true"></span> Cash-flow planner</p>
+          <p class="eyebrow"><span class="mark" aria-hidden="true"></span> 14-day cash-flow planner</p>
           <h1 id="page-title">Before <em>Payday.</em></h1>
-          <p class="lede">See when your balance runs low. Try a different bill date before changing your real payments.</p>
+          <p class="lede">See when money runs low and try a different bill date.</p>
         </div>
         <div class="intro-art"><img src="./envelopes.webp" alt="" width="900" height="600" fetchpriority="high"></div>
       </section>
@@ -40,10 +43,10 @@
         <div class="chart-key">
           <div class="chart-legend" aria-label="Chart legend">
             <span><i class="line-key" aria-hidden="true"></i> As planned</span>
-            <span id="trial-key" hidden><i class="line-key trial-key" aria-hidden="true"></i> With bill moved</span>
+            <span id="trial-key" hidden><i class="line-key trial-key" aria-hidden="true"></i> Trial date</span>
             <span><i class="short-key" aria-hidden="true"></i> Below $0</span>
           </div>
-          <a href="#daily" id="daily-link">Daily balances</a>
+          <button type="button" class="text-action" aria-haspopup="dialog" aria-controls="balances-dialog" data-open-dialog>Daily balances</button>
         </div>
         <div class="rehearsal" aria-labelledby="rehearsal-title">
           <div class="rehearsal-copy">
@@ -62,42 +65,55 @@
           </div>
         </div>
       </section>
-
-      <section class="ledger" aria-labelledby="ledger-title">
-        <div class="ledger-intro">
-          <p class="eyebrow" id="plan-label">Example plan</p>
-          <h2 id="ledger-title">Money in and out</h2>
-          <p>Bills are counted before deposits on the same day. Check due dates, late fees, and when payments clear.</p>
-        </div>
-        <div class="ledger-sheet">
-          <div class="ledger-opening"><span>Starting balance</span><strong id="opening-balance"></strong></div>
-          <ul id="activity" aria-label="Scheduled transactions"></ul>
-          <details class="daily" id="daily">
-            <summary>Daily balances</summary>
-            <p>Each row shows the balance at the end of the day.</p>
-            <table>
-              <thead><tr><th scope="col">Date</th><th scope="col">As planned</th><th scope="col" id="trial-column" hidden>With bill moved</th></tr></thead>
-              <tbody id="balances"></tbody>
-            </table>
-          </details>
-        </div>
-      </section>
-      <footer class="footer"><p>Amounts in USD. Your plan stays in this browser.</p></footer>
     </main>
 
-    <dialog id="plan-dialog" aria-labelledby="edit-title">
-      <form id="plan-form">
-        <div class="dialog-head">
+    <dialog class="modal" id="schedule-dialog" aria-labelledby="ledger-title">
+      <div class="modal-frame">
+        <header class="dialog-head">
+          <h2 id="ledger-title">Money in and out</h2>
+          <button type="button" class="close" aria-label="Close schedule" data-close-dialog autofocus>×</button>
+        </header>
+        <div class="modal-scroll" tabindex="0" role="region" aria-label="Scheduled activity">
+          <p class="eyebrow" id="plan-label">Example plan</p>
+          <div class="ledger-opening"><span>Starting balance</span><strong id="opening-balance"></strong></div>
+          <ul id="activity" aria-label="Scheduled transactions"></ul>
+          <p class="dialog-note">Bills are counted before deposits on the same day. Check due dates, late fees, and when payments clear.</p>
+          <p class="dialog-note">Amounts in USD. Your plan stays in this browser.</p>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog class="modal" id="balances-dialog" aria-labelledby="balances-title">
+      <div class="modal-frame">
+        <header class="dialog-head">
+          <h2 id="balances-title">Daily balances</h2>
+          <button type="button" class="close" aria-label="Close daily balances" data-close-dialog autofocus>×</button>
+        </header>
+        <div class="modal-scroll daily" tabindex="0" role="region" aria-label="Balance table">
+          <p class="dialog-note">Each row shows the balance at the end of the day.</p>
+          <table aria-labelledby="balances-title">
+            <thead><tr><th scope="col">Date</th><th scope="col">As planned</th><th scope="col" id="trial-column" hidden>With bill moved</th></tr></thead>
+            <tbody id="balances"></tbody>
+          </table>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog class="modal" id="plan-dialog" aria-labelledby="edit-title">
+      <form class="modal-frame" id="plan-form">
+        <header class="dialog-head">
           <h2 id="edit-title">Edit your plan</h2>
-          <button type="button" class="close" id="close-plan" aria-label="Close plan editor">×</button>
+          <button type="button" class="close" aria-label="Close plan editor" data-close-dialog>×</button>
+        </header>
+        <div class="modal-scroll">
+          <p class="dialog-note">Enter your starting balance and expected payments over 14 days. Changing the first day shifts all transaction dates by the same amount.</p>
+          <div class="plan-fields">
+            <label>First day <input type="date" name="start" min="1900-01-01" max="9998-12-31" required></label>
+            <label>Starting balance ($) <input type="number" name="opening" step="0.01" min="-999999999" max="999999999" required></label>
+          </div>
+          <div class="editor-items" id="editor-items" aria-label="Transactions"></div>
+          <button type="button" class="add-item" id="add-item">+ Add transaction</button>
         </div>
-        <p>Enter your starting balance and expected payments over 14 days. Changing the first day shifts all transaction dates by the same amount.</p>
-        <div class="plan-fields">
-          <label>First day <input type="date" name="start" min="1900-01-01" max="9998-12-31" required></label>
-          <label>Starting balance ($) <input type="number" name="opening" step="0.01" min="-999999999" max="999999999" required></label>
-        </div>
-        <div class="editor-items" id="editor-items" aria-label="Transactions"></div>
-        <button type="button" class="add-item" id="add-item">+ Add transaction</button>
         <div class="dialog-foot">
           <button type="button" class="load-example" id="load-example">Load example</button>
           <button type="submit" class="edit">Save plan</button>

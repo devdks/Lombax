@@ -41,7 +41,7 @@ function renderReading() {
 
   if (trial && !hasShortfall && original.lowest.cents < 0) {
     heading = 'Shortfall avoided'
-    detail = `Lowest balance rises from ${money(original.lowest.cents)} to ${money(lowest.cents)}`
+    detail = `Low point ${money(lowest.cents)}, up from ${money(original.lowest.cents)}`
   } else if (trial && hasShortfall) {
     detail = `Lowest ${rangeDate(lowest.day)} · ${money(original.lowest.cents)} as planned`
   }
@@ -80,7 +80,7 @@ function updateComparison() {
   byId('trial-key').hidden = !trial
   byId('rehearsal-controls').hidden = !bill
   byId('rehearsal-subtitle').textContent = bill
-    ? `${trial ? 'Originally scheduled for' : 'Scheduled for'} ${rangeDate(bill.day)}`
+    ? `Scheduled for ${rangeDate(bill.day)}`
     : 'Add a payment in Edit plan to try another date.'
 
   if (bill) {
@@ -151,13 +151,12 @@ resetTrial.addEventListener('click', () => {
   else suggestion.focus()
 })
 
-byId('daily-link').addEventListener('click', event => {
-  event.preventDefault()
-  const daily = byId('daily')
-  daily.open = true
-  daily.querySelector('summary').focus({ preventScroll: true })
-  daily.scrollIntoView({ block: 'nearest' })
-})
+for (const trigger of document.querySelectorAll('[data-open-dialog]')) {
+  trigger.addEventListener('click', () => byId(trigger.getAttribute('aria-controls')).showModal())
+}
+for (const button of document.querySelectorAll('[data-close-dialog]')) {
+  button.addEventListener('click', () => button.closest('dialog').close())
+}
 
 function setDateBounds(field, start) {
   field.min = start
@@ -200,7 +199,6 @@ byId('edit-plan').addEventListener('click', () => {
   dialog.showModal()
   startField.focus()
 })
-byId('close-plan').addEventListener('click', () => dialog.close())
 byId('load-example').addEventListener('click', () => {
   loadDraft(example())
   startField.focus()

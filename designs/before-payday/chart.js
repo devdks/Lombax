@@ -7,10 +7,10 @@ const palette = {
 const compact = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', notation: 'compact' })
 const tickLabel = value => Math.abs(value) < 100_000 ? money(value) : compact.format(value / 100).replace('-', '−')
 
-function scale(values) {
+function scale(values, tickCount) {
   const low = Math.min(0, ...values)
   const high = Math.max(100, ...values)
-  const rough = (high - low) / 4
+  const rough = (high - low) / tickCount
   const magnitude = 10 ** Math.floor(Math.log10(rough))
   const step = [1, 2, 2.5, 5, 10].find(factor => factor * magnitude >= rough) * magnitude
   return { low: Math.min(-step / 2, low - step * .25), high: Math.ceil(high / step) * step, step }
@@ -82,12 +82,13 @@ export function drawChart(canvas, start, original, trial) {
   ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0)
 
   const balances = [original, trial].filter(Boolean).flatMap(series => [series.opening, ...series.events.map(event => event.balance)])
-  const limits = scale(balances)
+  const short = h < 155
+  const limits = scale(balances, short ? 2 : 4)
   const narrow = w < 590
   const left = narrow ? 46 : 64
   const right = w - (narrow ? 6 : 12)
-  const top = 24
-  const bottom = h - 36
+  const top = short ? 20 : 24
+  const bottom = h - (short ? 26 : 36)
   const x = day => left + day * (right - left) / days
   const y = balance => top + (limits.high - balance) * (bottom - top) / (limits.high - limits.low)
   const zero = y(0)
@@ -119,7 +120,7 @@ export function drawChart(canvas, start, original, trial) {
     if (day < days && day % interval === 0) {
       const date = dateAt(start, day)
       const label = interval > 1 || day === 0 || day % 4 === 0 || date.getUTCDate() === 1 ? dateLabel(start, day) : String(date.getUTCDate())
-      ctx.fillText(label, Math.max(left + 15, x(day + .5)), bottom + 19)
+      ctx.fillText(label, Math.max(left + 15, x(day + .5)), bottom + (short ? 14 : 19))
     }
   }
 
