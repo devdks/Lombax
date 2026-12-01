@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f6f2e7">
+    <meta name="description" content="See when your cash runs low, and try a different bill date before changing your real payments.">
+    <title>Before Payday — Cash-flow planner</title>
+    <link rel="stylesheet" href="./style.css">
+  </head>
+  <body>
+    <header class="topline shell">
+      <a class="back" href="../"><span aria-hidden="true">←</span> Back to Lombax</a>
+      <button class="edit" id="edit-plan" type="button"><span class="edit-icon" aria-hidden="true"></span> Edit plan</button>
+    </header>
+    <main class="shell">
+      <section class="intro" aria-labelledby="page-title">
+        <div class="intro-copy">
+          <p class="eyebrow"><span class="mark" aria-hidden="true"></span> Cash-flow planner</p>
+          <h1 id="page-title">Before <em>Payday.</em></h1>
+          <p class="lede">See when your balance runs low. Try a different bill date before changing your real payments.</p>
+        </div>
+        <div class="intro-art"><img src="./envelopes.webp" alt="" width="900" height="600" fetchpriority="high"></div>
+      </section>
+
+      <section class="forecast" aria-labelledby="forecast-title">
+        <div class="forecast-head">
+          <div>
+            <p class="eyebrow period" id="period"></p>
+            <h2 id="forecast-title">Balance forecast</h2>
+          </div>
+          <div class="reading" id="reading" role="status" aria-atomic="true" data-state="short">
+            <strong id="reading-title"></strong>
+            <span id="reading-detail"></span>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="chart" role="img" aria-label="Projected balance after each transaction"></canvas>
+        </div>
+        <div class="chart-key">
+          <div class="chart-legend" aria-label="Chart legend">
+            <span><i class="line-key" aria-hidden="true"></i> As planned</span>
+            <span id="trial-key" hidden><i class="line-key trial-key" aria-hidden="true"></i> With bill moved</span>
+            <span><i class="short-key" aria-hidden="true"></i> Below $0</span>
+          </div>
+          <a href="#daily" id="daily-link">Daily balances</a>
+        </div>
+        <div class="rehearsal" aria-labelledby="rehearsal-title">
+          <div class="rehearsal-copy">
+            <h3 id="rehearsal-title">Try moving a bill</h3>
+            <p id="rehearsal-subtitle">Compare another payment date.</p>
+          </div>
+          <div class="rehearsal-controls" id="rehearsal-controls">
+            <label class="bill-picker"><span class="sr-only">Bill to move</span><select id="bill"></select></label>
+            <div class="date-stepper" role="group" aria-label="Trial payment date">
+              <button id="earlier" type="button" aria-label="Move bill one day earlier">−</button>
+              <output id="trial-date" aria-live="polite"></output>
+              <button id="later" type="button" aria-label="Move bill one day later">+</button>
+            </div>
+            <button type="button" class="suggestion" id="suggestion">Try after payday</button>
+            <button type="button" class="reset" id="reset-trial" hidden>Reset date</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="ledger" aria-labelledby="ledger-title">
+        <div class="ledger-intro">
+          <p class="eyebrow" id="plan-label">Example plan</p>
+          <h2 id="ledger-title">Money in and out</h2>
+          <p>Bills are counted before deposits on the same day. Check due dates, late fees, and when payments clear.</p>
+        </div>
+        <div class="ledger-sheet">
+          <div class="ledger-opening"><span>Starting balance</span><strong id="opening-balance"></strong></div>
+          <ul id="activity" aria-label="Scheduled transactions"></ul>
+          <details class="daily" id="daily">
+            <summary>Daily balances</summary>
+            <p>Each row shows the balance at the end of the day.</p>
+            <table>
+              <thead><tr><th scope="col">Date</th><th scope="col">As planned</th><th scope="col" id="trial-column" hidden>With bill moved</th></tr></thead>
+              <tbody id="balances"></tbody>
+            </table>
+          </details>
+        </div>
+      </section>
+      <footer class="footer"><p>Amounts in USD. Your plan stays in this browser.</p></footer>
+    </main>
+
+    <dialog id="plan-dialog" aria-labelledby="edit-title">
+      <form id="plan-form">
+        <div class="dialog-head">
+          <h2 id="edit-title">Edit your plan</h2>
+          <button type="button" class="close" id="close-plan" aria-label="Close plan editor">×</button>
+        </div>
+        <p>Enter your starting balance and expected payments over 14 days. Changing the first day shifts all transaction dates by the same amount.</p>
+        <div class="plan-fields">
+          <label>First day <input type="date" name="start" min="1900-01-01" max="9998-12-31" required></label>
+          <label>Starting balance ($) <input type="number" name="opening" step="0.01" min="-999999999" max="999999999" required></label>
+        </div>
+        <div class="editor-items" id="editor-items" aria-label="Transactions"></div>
+        <button type="button" class="add-item" id="add-item">+ Add transaction</button>
+        <div class="dialog-foot">
+          <button type="button" class="load-example" id="load-example">Load example</button>
+          <button type="submit" class="edit">Save plan</button>
+        </div>
+      </form>
+    </dialog>
+
+    <template id="item-template">
+      <fieldset class="editor-item">
+        <legend class="sr-only"></legend>
+        <label class="item-name">Description <input name="label" maxlength="70" required></label>
+        <label>Type <select name="kind"><option value="bill">Money out</option><option value="deposit">Money in</option></select></label>
+        <label>Amount ($) <input name="amount" type="number" min="0.01" max="999999999" step="0.01" required></label>
+        <label>Date <input name="date" type="date" required></label>
+        <button class="remove-item" type="button">Remove</button>
+      </fieldset>
+    </template>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
