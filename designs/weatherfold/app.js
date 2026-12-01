@@ -3,6 +3,7 @@ import { sampleDay, observeDay, secondsPerHour } from './day.js'
 import { makeRelief } from './relief.js'
 import { makeProfile } from './profile.js'
 import { nextSwellStage } from './bellows.js'
+import { nextPassStage } from './needlewake.js'
 
 const $ = (id) => document.getElementById(id)
 const choose = $('biome'),
@@ -65,9 +66,11 @@ function describe() {
     .map((n) => String(n).padStart(2, '0'))
     .join(':')
   const label =
-    (preview === null
-      ? 'Day ' + (1 + Math.floor(hours / 24)) + ' · ' + clock
-      : 'Manual preview') + (playing ? '' : ' · Paused')
+    (id === 'needlewake'
+      ? 'Orbit ' + (state.pass.lap + 1)
+      : preview === null
+        ? 'Day ' + (1 + Math.floor(hours / 24)) + ' · ' + clock
+        : 'Manual preview') + (playing ? '' : ' · Paused')
   if ($('clock').textContent !== label) $('clock').textContent = label
   const value = Math.round(
     100 *
@@ -88,7 +91,8 @@ function apply() {
   $('lens').textContent = cut ? 'Back to surface' : biomes[id].inspect
   play.setAttribute(
     'aria-label',
-    (playing ? 'Pause' : 'Resume') + ' daily cycle',
+    (playing ? 'Pause' : 'Resume') +
+      (id === 'needlewake' ? ' orbit' : ' daily cycle'),
   )
   play.firstElementChild.textContent = playing ? 'Ⅱ' : '▶'
   dirty = true
@@ -131,6 +135,7 @@ function select(key, writeHash) {
   time = 0
   last = 0
   choose.value = id
+  document.body.dataset.biome = id
   if (writeHash) history.replaceState(null, '', '#' + id)
   const css = document.documentElement.style
   for (const name of ['sky', 'ink', 'earth', 'accent'])
@@ -147,18 +152,24 @@ function select(key, writeHash) {
   document.querySelector('#note .model').textContent = bio.model ?? defaultModel
   $('source').hidden = !bio.source
   if (bio.source) $('source').href = bio.source
-  $('step-swell').hidden = id !== 'bellows'
+  $('step-swell').hidden = id !== 'bellows' && id !== 'needlewake'
+  $('step-label').textContent =
+    id === 'needlewake' ? 'Next orbital stage' : 'Next swell stage'
   canvas.setAttribute(
     'aria-label',
-    id === 'bellows'
-      ? 'Tap the coast, or press Enter to disturb a vent'
-      : 'Disturb the landscape',
+    id === 'needlewake'
+      ? 'Touch the basin, or press Enter to disturb the sand or a feeding siftcup'
+      : id === 'bellows'
+        ? 'Tap the coast, or press Enter to disturb a vent'
+        : 'Disturb the landscape',
   )
   document.title = bio.title.join(' ') + ' · Weatherfold'
   const saved = states.get(id)
   relief.choose(id)
   hours = saved?.hours ?? bio.start ?? 4
-  season = saved?.season ?? (id === 'bellows' ? 0.15 : 0.64)
+  season =
+    saved?.season ??
+    (id === 'needlewake' ? 0.08 : id === 'bellows' ? 0.15 : 0.64)
   preview = playing ? null : (saved?.preview ?? null)
   cut = saved?.cut ?? false
   reactionTime = 0
@@ -193,7 +204,7 @@ window.addEventListener('hashchange', () =>
 )
 slider.addEventListener('input', () => {
   const value = Number(slider.value) / 100
-  if (id === 'tundra' || id === 'bellows') season = value
+  if (id === 'tundra' || id === 'bellows' || id === 'needlewake') season = value
   else {
     preview = value
     playing = false
@@ -206,7 +217,7 @@ inspect.addEventListener('click', () => {
 })
 $('step-swell').addEventListener('click', () => {
   playing = false
-  hours = nextSwellStage(hours)
+  hours = id === 'needlewake' ? nextPassStage(hours) : nextSwellStage(hours)
   apply()
 })
 play.addEventListener('click', () => {

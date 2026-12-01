@@ -28,7 +28,8 @@
             <option value="tundra">Arctic tundra</option>
             <option value="jungle">Rainforest</option>
             <option value="reef">Coral reef</option>
-            <option value="bellows">Basalt blowholes</option></select
+            <option value="bellows">Basalt blowholes</option>
+            <option value="needlewake">Magnetic basin</option></select
           ><span class="chevron" aria-hidden="true">⌄</span>
         </label>
       </header>
@@ -100,10 +101,12 @@
             </div>
           </div>
         </div>
-        <button id="fieldnote">
-          Field notes <span aria-hidden="true">↗</span>
-        </button>
-        <button id="step-swell" hidden>Next swell stage <span aria-hidden="true">→</span></button>
+        <div class="note-tools">
+          <button id="fieldnote">
+            Field notes <span aria-hidden="true">↗</span>
+          </button>
+          <button id="step-swell" hidden><span id="step-label">Next swell stage</span> <span aria-hidden="true">→</span></button>
+        </div>
       </div>
       <dialog id="note">
         <form method="dialog">

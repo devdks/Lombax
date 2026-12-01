@@ -13,6 +13,7 @@ import { makeShower } from './shower.js'
 import { makeReefLife, reefShoal } from './reef.js'
 import { makeFrogs, makeNocturnalReef } from './fauna.js'
 import { makeHeadland } from './headland.js'
+import { makeBasin } from './iron-basin.js'
 
 const halfWidth = 11,
   frontEdge = 5.3,
@@ -288,7 +289,7 @@ export function makeRelief(canvas, onPin) {
     scatter = false,
     touchAge = 0,
     gust,
-    headland
+    siteRelief
   let width,
     height,
     angleStep = -1,
@@ -315,8 +316,13 @@ export function makeRelief(canvas, onPin) {
     id = key
     world = new T.Group()
     scene.add(world)
-    headland = key === 'bellows' ? makeHeadland(world, clip) : null
-    if (headland) {
+    siteRelief =
+      key === 'needlewake'
+        ? makeBasin(world, clip)
+        : key === 'bellows'
+          ? makeHeadland(world, clip)
+          : null
+    if (siteRelief) {
       program = null
       resize()
       return
@@ -364,7 +370,7 @@ export function makeRelief(canvas, onPin) {
   }
   function light(night) {
     isNight = night
-    headland?.light(night)
+    siteRelief?.light?.(night)
     if (program) program.uniforms.night.value = Number(night)
     ambient.color.copy(dayAmbient).lerp(nightAmbient, night)
     ambient.intensity = 1.48 - 0.84 * night
@@ -380,7 +386,7 @@ export function makeRelief(canvas, onPin) {
     progress = p
     cut = section
     state = daily
-    if (headland) {
+    if (siteRelief) {
       clip.constant = cut ? cutEdge : frontEdge
       return
     }
@@ -404,7 +410,7 @@ export function makeRelief(canvas, onPin) {
     const aspect = width / height
     const compact = clamp((780 - width) / 420)
     const yaw = angleStep * 0.145
-    const tilt = headland ? 0.49 + compact * 0.08 : 0.66 + compact * 0.16
+    const tilt = siteRelief ? 0.49 + compact * 0.08 : 0.66 + compact * 0.16
     camera.position
       .set(
         Math.sin(yaw) * Math.cos(tilt),
@@ -412,7 +418,7 @@ export function makeRelief(canvas, onPin) {
         Math.cos(yaw) * Math.cos(tilt),
       )
       .multiplyScalar(38)
-    world.scale.x = 1.12 - 0.48 * compact
+    world.scale.x = id === 'needlewake' ? 1.12 : 1.12 - 0.48 * compact
     camera.lookAt(0, 0, 0)
     camera.updateMatrixWorld()
     // Fit the entire specimen, including its plinth and tallest canopy, at
@@ -420,9 +426,14 @@ export function makeRelief(canvas, onPin) {
     const bound = new T.Box2(),
       corner = new T.Vector3()
     const crown =
-      { mangrove: 4.65, namib: 4.05, jungle: 6.75, reef: 3.6, bellows: 7.1 }[
-        id
-      ] ?? 2.05
+      {
+        mangrove: 4.65,
+        namib: 4.05,
+        jungle: 6.75,
+        reef: 3.6,
+        bellows: 7.1,
+        needlewake: 7.15,
+      }[id] ?? 2.05
     for (const x of [-halfWidth, halfWidth])
       for (const z of [-frontEdge, frontEdge]) {
         for (const y of [baseHeight, crown]) {
@@ -444,8 +455,8 @@ export function makeRelief(canvas, onPin) {
   }
   const pin = new T.Vector3()
   function draw(t, dt, still) {
-    if (headland) {
-      const [x, y, z, label] = headland.draw(state, t, dt, cut, still)
+    if (siteRelief) {
+      const [x, y, z, label] = siteRelief.draw(state, t, dt, cut, still)
       pin.set(x * world.scale.x, y, z).project(camera)
       onPin(((pin.x + 1) * width) / 2, ((1 - pin.y) * height) / 2, label)
       renderer.render(scene, camera)
@@ -527,10 +538,10 @@ export function makeRelief(canvas, onPin) {
     hit = new T.Vector3()
   const waterPlane = new T.Plane(new T.Vector3(0, 1, 0), 0)
   function disturb(u, v, still) {
-    if (headland) {
-      if (u === undefined) return headland.disturb()
+    if (siteRelief) {
+      if (u === undefined) return siteRelief.disturb()
       ray.setFromCamera(screen.set(u * 2 - 1, 1 - v * 2), camera)
-      return headland.disturb(ray)
+      return siteRelief.disturb(ray)
     }
     const reefCenter = id === 'reef' ? reefShoal(state) : null
     let x =
@@ -682,7 +693,7 @@ export function makeRelief(canvas, onPin) {
     light,
     disturb,
     get settling() {
-      return headland?.settling || !!program?.uniforms.disturbance.value.w
+      return siteRelief?.settling || !!program?.uniforms.disturbance.value.w
     },
   }
 }

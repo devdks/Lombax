@@ -1,6 +1,21 @@
 import { harvest, plants } from './transect.js'
 
 export const biomes = {
+  needlewake: {
+    title: ['Needlewake', 'Basin'],
+    region: 'Orris · Iron moon',
+    label: 'Magnetic basin',
+    start: 0.78,
+    intro: 'Follow the little moon. Watch what rises from the rust flats in its wake.',
+    action: 'Bury the eastern seam',
+    from: 'Near surface',
+    to: 'Deep in rock',
+    inspect: 'Slice the basin',
+    earth: '#644452',
+    accent: '#e8c793',
+    note: 'On the fictional moon Orris, a passing magnetic moonlet wakes two curved iron seams. Grains line up above their tips and hold together briefly after the moonlet passes. The blue-green siftcups at the edges feed on falling iron. Touch a cup to fold its leaves, or a bridge to part its chains. Bury the eastern seam to see how much of its bridge can still form.',
+    model: 'An imagined magnetic habitat. One orbit takes 18 seconds. Sizes, distances and the persistence of the chains are exaggerated. Step through a pass to compare the seams at the same instant.',
+  },
   bellows: {
     title: ['Bellows', 'Reach'],
     region: 'Fictional basalt coast',

@@ -3,11 +3,13 @@ import { plants, frontAt } from './transect.js'
 import { reefShoal } from './reef.js'
 import { frogBanks } from './fauna.js'
 import { makeHeadlandProfile } from './headland-profile.js'
+import { makeBasinProfile } from './basin-profile.js'
 
 // An elevation profile of the same sites for devices without WebGL.
 export function makeProfile(canvas, onPin) {
   const ctx = canvas.getContext('2d')
   const headland = makeHeadlandProfile(ctx)
+  const basin = makeBasinProfile(ctx)
   let id,
     p = 0,
     cut = false,
@@ -24,6 +26,11 @@ export function makeProfile(canvas, onPin) {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
   }
   function draw(time, dt, still) {
+    if (id === 'needlewake') {
+      basin.draw(w, h, state, cut, dt, still)
+      onPin(-300, 0, '')
+      return
+    }
     if (id === 'bellows') {
       headland.draw(w, h, state, cut, time, dt, still)
       onPin(-300, 0, '')
@@ -323,6 +330,7 @@ export function makeProfile(canvas, onPin) {
     choose(key) {
       id = key
       headland.reset()
+      basin.reset()
       touch = null
       resize()
     },
@@ -337,6 +345,8 @@ export function makeProfile(canvas, onPin) {
       canvas.style.filter = `brightness(${1 - night * 0.35}) sepia(${night * 0.25}) hue-rotate(${night * 175}deg)`
     },
     disturb(u, v) {
+      if (id === 'needlewake')
+        return u === undefined ? basin.disturb() : basin.disturb(u * w, v * h)
       if (id === 'bellows')
         return u === undefined
           ? headland.disturb()
@@ -364,7 +374,7 @@ export function makeProfile(canvas, onPin) {
                 : 'Ripples spread and fade.'
     },
     get settling() {
-      return !!touch || headland.settling
+      return !!touch || headland.settling || basin.settling
     },
   }
 }
