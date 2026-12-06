@@ -4,6 +4,9 @@ import { waterways, scoreRoute, scoreLake, extent, clamp } from './waterways.js'
 const vertex = `
 attribute vec4 bed;
 attribute vec3 flow;
+attribute float branch;
+uniform float selected;
+varying float vSelected;
 uniform float front;
 varying vec3 vSite;
 varying vec3 vFlow;
@@ -13,6 +16,7 @@ void main() {
   float ground = mix(bed.w,bed.z,wet);
   vec3 p = vec3(position.x,max(ground,0.),position.z);
   vSite=vec3(position.x,shore,position.z); vFlow=flow;
+  vSelected = selected > 0. && branch == selected ? 1. : 0.;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
 }`
 const fragment = `
@@ -20,6 +24,7 @@ precision highp float;
 uniform float time;
 varying vec3 vSite;
 varying vec3 vFlow;
+varying float vSelected;
 float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 void main() {
   float x=vSite.x,z=vSite.z, shore=vSite.y, h=vFlow.z;
@@ -47,6 +52,12 @@ void main() {
   float lip=1.-smoothstep(.014,.075+fwidth(shore),abs(shore+.025));
   vec3 tint=mix(water,ground,smoothstep(-.03,.04,shore));
   tint=mix(tint,vec3(.88,.82,.65),lip*.78);
+  if (vSelected > .0 && shore < .0) {
+    float rim = 1. - smoothstep(.05, .12, abs(shore + .12));
+    float trace = 1. - smoothstep(.03, .075 + fwidth(side), abs(side));
+    float mark = mix(trace, rim, pool);
+    tint = mix(tint, vec3(.99,.88,.72), vSelected * (.16 + .70 * mark));
+  }
   gl_FragColor=vec4(tint,1.);
 }`
 
@@ -77,7 +88,11 @@ export function riverRelief(canvas, onLabels, reduced) {
     camera = new T.OrthographicCamera(-15, 15, 8, -8, 0.1, 100)
   const group = new T.Group()
   scene.add(group)
-  const uniforms = { time: { value: 0 }, front: { value: 16 } }
+  const uniforms = {
+    time: { value: 0 },
+    front: { value: 16 },
+    selected: { value: 0 },
+  }
   const groundMaterial = new T.ShaderMaterial({
     vertexShader: vertex,
     fragmentShader: fragment,
@@ -102,16 +117,27 @@ export function riverRelief(canvas, onLabels, reduced) {
   scene.add(sun)
 
   function sample(x, z, target) {
-    let d = plan.pool ? scoreLake(x, z) : 50,
-      before = d,
+    let d = 50,
       side = z * 0.35,
-      pool = plan.pool ? 1 : 0
+      pool = 0,
+      branch = 0
+    for (const lake of plan.junctions) {
+      if (!lake.paired) continue
+      const score = scoreLake(x, z, lake)
+      if (score < d) {
+        d = score
+        pool = 1
+        branch = lake.branch
+      }
+    }
+    let before = d
     for (const r of plan.routes) {
       const v = scoreRoute(r, x, z)
       if (v < d) {
         d = v
         side = z - r.center(x)
         pool = 0
+        branch = r.junction?.branch ?? 0
       }
       if (r.person.id !== target) before = Math.min(before, v)
     }
@@ -120,6 +146,7 @@ export function riverRelief(canvas, onLabels, reduced) {
       before,
       side,
       pool,
+      branch,
       h: reliefHeight(x, z, d),
       old: reliefHeight(x, z, before),
     }
@@ -139,6 +166,7 @@ export function riverRelief(canvas, onLabels, reduced) {
     const positions = [],
       beds = [],
       flows = [],
+      branches = [],
       indices = [],
       edge = []
     for (let j = 0; j <= nz; j++)
@@ -151,6 +179,7 @@ export function riverRelief(canvas, onLabels, reduced) {
         positions.push(x, 0, z)
         beds.push(s.d, s.before, s.h, s.old)
         flows.push(s.side, s.pool, s.h)
+        branches.push(s.branch)
         if (i < nx && j < nz) {
           const a = j * (nx + 1) + i
           indices.push(a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2)
@@ -160,6 +189,7 @@ export function riverRelief(canvas, onLabels, reduced) {
     geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
     geo.setAttribute('bed', new T.Float32BufferAttribute(beds, 4))
     geo.setAttribute('flow', new T.Float32BufferAttribute(flows, 3))
+    geo.setAttribute('branch', new T.Float32BufferAttribute(branches, 1))
     geo.setIndex(indices)
     group.add(new T.Mesh(geo, groundMaterial))
     for (let i = 0; i <= nx; i++) edge.push(i)
@@ -309,14 +339,13 @@ export function riverRelief(canvas, onLabels, reduced) {
     camera.bottom = -halfH
     camera.updateProjectionMatrix()
     group.updateMatrixWorld()
-    onLabels(
-      labelPoints.map((p) => {
-        scratch.set(p.x, 0, p.z)
-        group.localToWorld(scratch)
-        scratch.project(camera)
-        return { ...p, x: (scratch.x + 1) * 50, y: (1 - scratch.y) * 50 }
-      }),
-    )
+    function project(p) {
+      scratch.set(p.x, 0, p.z)
+      group.localToWorld(scratch)
+      scratch.project(camera)
+      return { ...p, x: (scratch.x + 1) * 50, y: (1 - scratch.y) * 50 }
+    }
+    onLabels(labelPoints.map(project), plan.junctions.map(project))
     renderer.render(scene, camera)
   }
   function animate(stamp) {
@@ -344,8 +373,16 @@ export function riverRelief(canvas, onLabels, reduced) {
   reduced.addEventListener('change', wake)
   return {
     set(focus, mate, children, namedChildren, event) {
+      this.setPlan(waterways(focus, mate, children), namedChildren, event)
+    },
+    setPlan(next, namedChildren, event, selectedId = null) {
       visible = true
-      plan = waterways(focus, mate, children)
+      plan = next
+      plan.junctions.forEach((lake, i) => {
+        lake.branch = i + 1
+      })
+      uniforms.selected.value =
+        plan.junctions.find((lake) => lake.mate.id === selectedId)?.branch ?? 0
       const tag = JSON.stringify(plan.routes.map((r) => r.person.id))
       if (tag !== sceneTag) rotation = -0.08
       sceneTag = tag
@@ -356,18 +393,46 @@ export function riverRelief(canvas, onLabels, reduced) {
       releaseFrom = target?.from ?? -12
       uniforms.front.value = outlet ? releaseFrom - 1 : 16
       canvas.dataset.flow = outlet ? 'opening' : 'open'
-      const named = new Set([focus, mate, ...namedChildren])
+      const named = new Set([
+        plan.routes[0].person,
+        ...plan.junctions.map((j) => j.mate),
+        ...namedChildren,
+      ])
       labelPoints = plan.routes
         .filter((r) => named.has(r.person))
         .map((r, i) => ({
           person: r.person,
+          junction: r.junction,
           role:
-            i === 0 ? 'Selected life' : r.person === mate ? 'Partner' : 'Child',
+            i === 0
+              ? 'Selected life'
+              : r.person !== r.junction?.mate
+                ? 'Child'
+                : r.junction.paired
+                  ? 'Partner'
+                  : 'Co-parent',
           x: r.labelX,
           z: r.center(r.labelX),
         }))
       cameraFit()
       wake()
+    },
+    select(id) {
+      uniforms.selected.value =
+        plan.junctions.find((lake) => lake.mate.id === id)?.branch ?? 0
+      renderer.render(scene, camera)
+    },
+    lakeAt(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect()
+      const x = ((clientX - rect.left) / rect.width) * 2 - 1
+      const y = 1 - ((clientY - rect.top) / rect.height) * 2
+      scratch.set(x, y, 0).unproject(camera)
+      const direction = camera.getWorldDirection(new T.Vector3())
+      scratch.addScaledVector(direction, -scratch.y / direction.y)
+      group.worldToLocal(scratch)
+      return plan.junctions.find(
+        (j) => j.paired && scoreLake(scratch.x, scratch.z, j) <= 0,
+      )?.mate.id
     },
     resize: cameraFit,
     rotate(amount) {

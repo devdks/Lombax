@@ -235,8 +235,67 @@ h1 {
 #relief:active {
   cursor: grabbing;
 }
-#labels {
+#labels,
+#lakes {
   pointer-events: none;
+}
+#lakes {
+  position: absolute;
+  inset: 0;
+}
+.lake {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  padding: 0;
+}
+.lake::before {
+  content: '';
+  border-radius: 50%;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--ink);
+  box-shadow:
+    0 0 0 1px #27232b99,
+    inset 0 0 0 1px #27232b99;
+}
+.lake.fork::before {
+  border-radius: 3px;
+  transform: rotate(45deg);
+}
+.lake[aria-pressed='true']::before,
+.lake:hover::before {
+  width: 23px;
+  height: 23px;
+  background: #27232b;
+}
+.lake[aria-pressed='true']::after {
+  content: '✓';
+  color: var(--ink);
+  position: absolute;
+  font-weight: bold;
+}
+.lake:focus-visible {
+  border-radius: 50%;
+  outline: 3px solid #fff1dc;
+  box-shadow: 0 0 0 4px #27232b;
+  outline-offset: 0;
+}
+body[data-world='relief'] .name[data-highlight='true'] {
+  box-shadow: 0 0 0 2px var(--warm);
+}
+#allUnions {
+  min-height: 40px;
+  font-size: 13px;
+}
+#allUnions[aria-pressed='true'] {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 .name {
   position: absolute;
@@ -281,7 +340,7 @@ body[data-world='relief'] .name:before {
   content: '';
   position: absolute;
   width: 1px;
-  left: 50%;
+  left: calc(50% + var(--pin-offset));
   height: var(--leader);
   background: #f3dbc0;
 }
@@ -292,7 +351,7 @@ body[data-world='relief'] .name:after {
   width: 4px;
   height: 4px;
   background: #f6e2c2;
-  left: calc(50% - 1.5px);
+  left: calc(50% + var(--pin-offset) - 1.5px);
 }
 .name[data-bank='below']:before {
   bottom: 100%;
@@ -710,8 +769,13 @@ dialog textarea {
     font-size: 17px;
   }
   body[data-world='relief'] .name {
-    max-width: 30%;
+    max-width: max(30%, 95px);
     padding: 3px 7px 4px;
+  }
+  body[data-world='relief'] .name small {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   .name small {
     font-size: 9px;

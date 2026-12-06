@@ -54,6 +54,7 @@
         <canvas id="relief" aria-label="River terrain"></canvas>
         <canvas id="chart" aria-label="Lifespans through time" hidden></canvas>
         <div id="yearNeedle" hidden aria-hidden="true"></div>
+        <div id="lakes" role="group" aria-label="River junctions"></div>
         <div id="labels"></div>
         <div class="flow-key" aria-hidden="true"><i></i> Downstream</div>
       </section>
@@ -91,6 +92,7 @@
         <div class="record-tools">
           <button id="anchor">Life record</button
           ><button id="add">＋ Add kin</button
+          ><button id="allUnions" aria-pressed="true" hidden>All unions</button
           ><button id="union" hidden>Choose partner ⇄</button
           ><button id="more" hidden></button>
         </div>

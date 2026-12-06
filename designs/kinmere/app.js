@@ -16,6 +16,7 @@ import {
   year,
 } from './book.js'
 import { chronology, limits } from './chronology.js'
+import { clamp, familyWaterways } from './waterways.js'
 const $ = (id) => document.getElementById(id)
 const safe = (v) =>
   String(v ?? '').replace(
@@ -52,6 +53,7 @@ try {
 }
 let focusId = 'mara',
   mateId = 'robin',
+  selectedId = null,
   world = 'relief',
   when = 1987,
   page = 0,
@@ -102,30 +104,34 @@ function notice(s) {
 function scene() {
   const focus = person(focusId),
     kin = relatives(book, focusId)
-  const childIds = new Set(kin.children.map((p) => p.id))
-  const links = new Set(kin.partners.map((p) => p.id))
-  for (const [parent, child] of book.descent)
-    if (parent !== focusId && childIds.has(child)) links.add(parent)
-  const mates = book.people.filter((p) => links.has(p.id))
-  const solo = kin.children.filter(
-    (p) => !book.descent.some(([a, b]) => b === p.id && a !== focusId),
-  )
+  const byParent = new Map(kin.partners.map((p) => [p.id, []]))
+  const children = new Map(kin.children.map((p) => [p.id, p]))
+  const single = new Set(kin.children)
+  for (const [parent, child] of book.descent) {
+    if (parent === focusId || !children.has(child)) continue
+    if (!byParent.has(parent)) byParent.set(parent, [])
+    byParent.get(parent).push(children.get(child))
+    single.delete(children.get(child))
+  }
+  const groups = Array.from(byParent, ([id, shared]) => ({
+    mate: person(id),
+    paired: kin.partners.some((p) => p.id === id),
+    children: shared,
+  }))
+  const mates = book.people.filter((p) => byParent.has(p.id))
+  const solo = [...single]
+  const preferred = world === 'relief' ? (selectedId ?? mateId) : mateId
   const mate =
-    mateId === 'solo' && solo.length
+    preferred === 'solo' && solo.length
       ? undefined
-      : mates.find((p) => p.id === mateId) || mates[0]
-  const children = mate
-    ? kin.children.filter((p) =>
-        book.descent.some(([a, b]) => a === mate.id && b === p.id),
-      )
-    : solo
+      : mates.find((p) => p.id === preferred) || mates[0]
   return {
     focus,
     mate,
     mates,
-    children,
+    groups,
+    children: kin.children,
     solo,
-    paired: kin.partners.includes(mate),
     all: basin(book, focus),
   }
 }
@@ -148,6 +154,7 @@ dialog.addEventListener('close', () => {
 })
 function navigate(id, via = null) {
   focusId = id
+  selectedId = null
   mateId = via
   lastGrow = null
   const index = orderedLives(scene()).findIndex((p) => p.id === id)
@@ -163,11 +170,88 @@ function orderedLives(k) {
     .filter((p) => year(p.born) !== null)
     .sort((a, b) => year(a.born) - year(b.born))
 }
-function labels(nodes) {
+function lakeButtons(junctions) {
+  const holder = $('lakes')
+  const signature = JSON.stringify(junctions.map((j) => [j.mate.id, j.paired]))
+  if (holder.dataset.key !== signature) {
+    holder.dataset.key = signature
+    holder.replaceChildren()
+    for (const { mate, paired } of junctions) {
+      const button = document.createElement('button')
+      button.className = paired ? 'lake' : 'lake fork'
+      button.dataset.mate = mate.id
+      button.onclick = () =>
+        selectJunction(selectedId === mate.id ? null : mate.id)
+      holder.append(button)
+    }
+  }
+  junctions.forEach(({ mate, paired, children, x, y }, i) => {
+    const b = holder.children[i]
+    const title =
+      (paired ? 'Union lake' : 'Co-parent junction') +
+      ' · ' +
+      person(focusId).name +
+      ' and ' +
+      mate.name
+    b.title = title
+    b.setAttribute('aria-label', title)
+    b.setAttribute(
+      'aria-description',
+      children.length
+        ? 'Children: ' + children.map((c) => c.name).join(', ')
+        : 'No shared children recorded',
+    )
+    b.setAttribute('aria-pressed', mate.id === selectedId)
+    b.style.left = x + '%'
+    b.style.top = y + '%'
+  })
+}
+// Prefer the original bank, then fit the pin beside or above a nearby control.
+// Constrain horizontal movement so its leader still reaches the sampled river.
+function pinPosition(tx, ty, bank, bw, bh, width, height, occupied) {
+  const x = clamp(tx, bw / 2 + 2, width - bw / 2 - 2)
+  const y = clamp(ty + bank * (bh / 2 + 15), bh / 2, height - bh / 2)
+  const xs = [x],
+    ys = [y]
+  for (const box of occupied) {
+    const dx = (bw + box.w) / 2 + 5
+    const dy = (bh + box.h) / 2 + 6
+    xs.push(box.x - dx, box.x + dx)
+    ys.push(box.y - dy, box.y + dy)
+  }
+  let best = { x, y },
+    distance = Infinity
+  for (const px of xs) {
+    if (px < bw / 2 || px > width - bw / 2 || Math.abs(px - tx) > bw / 2 - 3)
+      continue
+    for (const py of ys) {
+      if (py < bh / 2 || py > height - bh / 2) continue
+      const cost = Math.abs(px - x) + Math.abs(py - y)
+      if (
+        cost >= distance ||
+        occupied.some(
+          (box) =>
+            Math.abs(px - box.x) < (bw + box.w) / 2 + 3 &&
+            Math.abs(py - box.y) < (bh + box.h) / 2 + 4,
+        )
+      )
+        continue
+      best = { x: px, y: py }
+      distance = cost
+      if (cost === 0) return best
+    }
+  }
+  return best
+}
+function labels(nodes, junctions = []) {
   const holder = $('labels'),
     w = holder.clientWidth,
     h = holder.clientHeight,
     isChart = world === 'chart'
+  if (!isChart) lakeButtons(junctions)
+  const combined =
+    junctions.length > 1 ||
+    (junctions.length && nodes.some((n) => n.role === 'Child' && !n.junction))
   const signature = JSON.stringify([
     world,
     ...nodes.map((n) => [n.person.id, n.person.name, n.role]),
@@ -195,17 +279,25 @@ function labels(nodes) {
     }
   }
   holder.hidden = !isChart && !showNames
-  const positions = []
+  const positions = junctions.map((j) => ({
+    x: (j.x * w) / 100,
+    y: (j.y * h) / 100,
+    w: 44,
+    h: 44,
+  }))
   nodes.forEach((n, i) => {
     const b = holder.children[i],
       active = n.person.id === focusId
     b.dataset.selected = active
     b.lastChild.textContent = n.person.name
-    b.firstChild.textContent = isChart
-      ? n.role || ''
-      : n.role === 'Partner' && !scene().paired
-        ? 'Co-parent'
-        : n.role
+    b.firstChild.textContent =
+      combined && n.role === 'Child'
+        ? n.junction
+          ? 'With ' + firstName(n.junction.mate)
+          : 'One parent'
+        : n.role || ''
+    b.dataset.branch = n.junction?.mate.id ?? ''
+    b.dataset.highlight = !isChart && n.junction?.mate.id === selectedId
     b.title = n.person.name + ' · ' + span(n.person)
     b.setAttribute('aria-label', (active ? 'Read ' : 'Follow ') + n.person.name)
     if (isChart) {
@@ -217,18 +309,14 @@ function labels(nodes) {
         bh = b.offsetHeight || 39,
         tx = (n.x * w) / 100,
         ty = (n.y * h) / 100
-      const x = Math.max(bw / 2 + 2, Math.min(w - bw / 2 - 2, tx))
       const bank =
-        n.role === 'Selected life' || (n.role === 'Child' && n.y > 50) ? 1 : -1
-      let y = ty + bank * (bh / 2 + 15)
-      for (const prev of positions)
-        if (
-          Math.abs(x - prev.x) < (bw + prev.w) / 2 + 5 &&
-          Math.abs(y - prev.y) < (bh + prev.h) / 2 + 6
-        )
-          y = prev.y + ((bh + prev.h) / 2 + 6) * (ty >= prev.ty ? 1 : -1)
-      y = Math.max(bh / 2, Math.min(h - bh / 2, y))
-      positions.push({ x, y, ty, w: bw, h: bh })
+        n.role === 'Selected life' ||
+        (n.role === 'Child' && (combined || n.y > 50))
+          ? 1
+          : -1
+      const { x, y } = pinPosition(tx, ty, bank, bw, bh, w, h, positions)
+      positions.push({ x, y, w: bw, h: bh })
+      b.style.setProperty('--pin-offset', tx - x + 'px')
       b.style.left = x + 'px'
       b.style.top = y + 'px'
       b.dataset.bank = y > ty ? 'below' : 'above'
@@ -280,6 +368,92 @@ function drawChart(k) {
   $('yearNeedle').hidden = !ordered.length
   updateYear()
 }
+const firstName = (p) => p.name.trim().split(/\s+/)[0]
+const childCount = (n) => n + (n === 1 ? ' child' : ' children')
+
+function describeRelief(k) {
+  const selected = k.groups.find((g) => g.mate.id === selectedId)
+  const multiple = k.groups.length > 1 || (k.groups.length && k.solo.length)
+  const group = selected || (!multiple && k.groups[0])
+  const childNames = (kids) => kids.map(firstName).join(', ')
+  $('allUnions').hidden = !k.groups.length
+  $('allUnions').textContent = k.groups.some((g) => g.paired)
+    ? 'All unions'
+    : 'All branches'
+  $('allUnions').setAttribute('aria-pressed', !selected)
+  $('union').hidden =
+    !multiple || (showNames && k.groups.length <= 2 && !k.solo.length)
+  $('hint').textContent = k.groups.length
+    ? k.groups.every((g) => g.paired)
+      ? 'Select a lake to trace its branches.'
+      : 'Select a junction to trace its branches.'
+    : 'Follow a name to enter its watershed.'
+  let title, kind, detail
+  if (group) {
+    const { mate, paired, children } = group
+    title =
+      (paired ? 'With ' : 'Co-parent with ') +
+      mate.name +
+      (children.length ? ' · ' + childCount(children.length) : '')
+    kind = paired ? 'Marriage lake' : 'Co-parent junction'
+    detail =
+      selected && children.length
+        ? firstName(k.focus) +
+          ' & ' +
+          firstName(mate) +
+          ' → ' +
+          childNames(children)
+        : children.length
+          ? 'Two rivers feed ' +
+            children.length +
+            (children.length === 1 ? ' outlet.' : ' outlets.')
+          : 'Two rivers meet in one lake.'
+  } else if (multiple) {
+    const pairs = k.groups.filter((g) => g.paired).length
+    const other = k.groups.length - pairs
+    title = [
+      pairs && (pairs === 1 ? '1 union' : pairs + ' unions'),
+      other && (other === 1 ? '1 co-parent' : other + ' co-parents'),
+      k.children.length && childCount(k.children.length),
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    kind = 'River branches'
+    const connections = k.groups.map(
+      (g) =>
+        firstName(g.mate) +
+        (g.children.length ? ' → ' + childNames(g.children) : ''),
+    )
+    if (k.solo.length) connections.push('One parent → ' + childNames(k.solo))
+    detail = connections.join(' · ')
+  } else {
+    title = k.solo.length
+      ? 'One recorded parent · ' + childCount(k.solo.length)
+      : 'An individual river'
+    kind = k.solo.length ? 'Single-parent river' : 'Headwater'
+    detail = k.solo.length
+      ? 'One river feeds the next generation.'
+      : 'One life runs its own course.'
+  }
+  $('worldTitle').textContent = title
+  $('waterKind').textContent = kind
+  $('waterDetail').textContent = detail
+  $('release').textContent = (selected || k).children.length
+    ? 'Release an outlet ↝'
+    : 'Release water ↝'
+}
+
+function selectJunction(id) {
+  selectedId = id
+  engine?.select(id)
+  for (const b of $('lakes').children)
+    b.setAttribute('aria-pressed', b.dataset.mate === id)
+  for (const b of $('labels').children)
+    b.dataset.highlight = b.dataset.branch === id
+  describeRelief(scene())
+}
+$('allUnions').onclick = () => selectJunction(null)
+
 async function render(event = null) {
   const turn = ++version,
     k = scene(),
@@ -288,24 +462,13 @@ async function render(event = null) {
   $('familyName').textContent = home(book, k.focus.family)
   $('lifeName').textContent = k.focus.name
   const missing = k.all.length - orderedLives(k).length
-  const subtitle = chart
-    ? k.all.length +
+  if (chart)
+    $('worldTitle').textContent =
+      k.all.length +
       ' lives in this watershed' +
       (missing ? ' · ' + missing + ' undated in the book' : '')
-    : k.mate
-      ? (k.paired ? 'With ' : 'Co-parent with ') +
-        k.mate.name +
-        (k.children.length
-          ? ' · ' +
-            k.children.length +
-            (k.children.length === 1 ? ' child' : ' children')
-          : '')
-      : k.children.length
-        ? 'One recorded parent · ' +
-          k.children.length +
-          (k.children.length === 1 ? ' child' : ' children')
-        : 'An individual river'
-  $('worldTitle').textContent = subtitle
+  $('lakes').hidden = chart
+  $('allUnions').hidden = chart
   $('familyPick').setAttribute(
     'aria-label',
     home(book, k.focus.family) + ' watershed · choose family',
@@ -321,30 +484,17 @@ async function render(event = null) {
   $('yearNeedle').hidden = !chart
   $('names').textContent = showNames ? 'Names on' : 'Names off'
   $('names').setAttribute('aria-pressed', showNames)
-  $('union').hidden = !(k.mates.length > 1 || (k.mates.length && k.solo.length))
-  $('hint').textContent = chart
-    ? 'Ringed links mark births. A gap marks a passing line.'
-    : 'Follow a name to enter its watershed.'
   if (chart) {
+    $('union').hidden = !(
+      k.mates.length > 1 ||
+      (k.mates.length && k.solo.length)
+    )
+    $('hint').textContent =
+      'Ringed links mark births. A gap marks a passing line.'
     engine?.hide()
     drawChart(k)
   } else {
-    $('waterKind').textContent = k.mate
-      ? k.paired
-        ? 'Marriage lake'
-        : 'Shared headwaters'
-      : k.children.length
-        ? 'Single-parent river'
-        : 'Headwater'
-    $('waterDetail').textContent = k.mate
-      ? k.children.length
-        ? 'Two rivers feed ' +
-          k.children.length +
-          (k.children.length === 1 ? ' outlet.' : ' outlets.')
-        : 'Two rivers meet in one lake.'
-      : k.children.length
-        ? 'One river feeds the next generation.'
-        : 'One life runs its own course.'
+    describeRelief(k)
     try {
       if (!engine) {
         const { riverRelief } = await import('./relief.js')
@@ -361,10 +511,7 @@ async function render(event = null) {
       $('more').hidden = pages === 1
       $('more').textContent =
         'Outlet names ' + (childPage + 1) + ' / ' + pages + ' →'
-      $('release').textContent = children.length
-        ? 'Release an outlet ↝'
-        : 'Release water ↝'
-      engine.set(k.focus, k.mate, k.children, children, event)
+      engine.setPlan(familyWaterways(k), children, event, selectedId)
     } catch (e) {
       console.warn(e)
       world = 'chart'
@@ -445,6 +592,9 @@ $('field').addEventListener('pointerup', (e) => {
       $('years').value = plot.yearAt(e.clientX - r.left)
       updateYear()
     }
+  } else if (world === 'relief' && !pointer.moved) {
+    const id = engine?.lakeAt(e.clientX, e.clientY)
+    if (id !== undefined) selectJunction(id === selectedId ? null : id)
   }
   pointer = null
 })
@@ -456,16 +606,24 @@ $('names').onclick = () => {
   $('labels').hidden = !showNames
   $('names').setAttribute('aria-pressed', showNames)
   $('names').textContent = showNames ? 'Names on' : 'Names off'
+  describeRelief(scene())
   engine?.resize()
   remember()
 }
 $('release').onclick = () => {
   const k = scene(),
-    kids = k.children.slice(
-      childPage * childCapacity(),
-      (childPage + 1) * childCapacity(),
-    )
-  const p = kids.find((c) => c.id === lastGrow?.id) || kids[0] || k.focus
+    selected = k.groups.find((g) => g.mate.id === selectedId),
+    kids =
+      selected?.children ??
+      k.children.slice(
+        childPage * childCapacity(),
+        (childPage + 1) * childCapacity(),
+      )
+  const p =
+    kids.find((c) => c.id === lastGrow?.id) ||
+    kids[0] ||
+    selected?.mate ||
+    k.focus
   render({ id: p.id })
   notice(
     kids.length
@@ -760,6 +918,7 @@ function edit(kind, id) {
       childPage = 0
       lastGrow = null
       focusId = found ? newId : id
+      selectedId = null
       if (found) {
         mateId = null
         lastGrow = { id: newId, birth: false }
@@ -897,6 +1056,11 @@ content.onclick = (e) => {
     childPage = 0
     lastGrow = null
     dialog.close()
+    if (world === 'relief') {
+      selectJunction(id === 'solo' ? null : id)
+      remember()
+      return
+    }
     render()
   }
   if (['add', 'found', 'start', 'edit'].includes(d)) edit(d, id)
@@ -927,6 +1091,7 @@ window.addEventListener('storage', (e) => {
     if (!person(focusId)) focusId = book.people[0].id
     if (dialog.open) dialog.close()
     lastGrow = null
+    selectedId = null
     render()
     notice('Book updated from another tab')
   } catch {
