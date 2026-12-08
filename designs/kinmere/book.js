@@ -10,7 +10,7 @@ export {
   linkPartners,
 } from '../braidwater/family.js'
 export const key = 'lombax.kinmere.1'
-export function example() {
+export function example(variant = 'expanded') {
   const rows = [
     [
       'orla',
@@ -62,7 +62,26 @@ export function example() {
       'Passed her brass compass on to Robin.',
     ],
   ]
-  return {
+  if (variant === 'expanded')
+    rows.push(
+      [
+        'camille',
+        'Camille Baye',
+        'Baye',
+        '1959',
+        '',
+        'Mapped the reed islands at the mouth of the river.',
+      ],
+      [
+        'jules',
+        'Jules Venn',
+        'Venn',
+        '1994',
+        '',
+        'Recorded the spring calls of the marsh birds.',
+      ],
+    )
+  const book = {
     families: ['Venn', 'Hale'].map((name) => ({ id: name, name })),
     people: rows.map(([id, name, family, born, died, note]) => ({
       id,
@@ -83,14 +102,24 @@ export function example() {
       ['robin', 'kit'],
     ],
   }
+  if (variant === 'expanded') {
+    book.families.push({ id: 'Baye', name: 'Baye' })
+    book.pairs.push(['mara', 'camille'])
+    book.descent.push(['mara', 'jules'], ['camille', 'jules'])
+  }
+  return book
 }
-export function getBook() {
+export function getSavedBook() {
   const raw = localStorage.getItem(key)
-  return raw ? JSON.parse(raw) : example()
+  return raw === null ? null : JSON.parse(raw)
 }
-export function changeBook(update) {
+export function changeBook(update, exampleId) {
   function save() {
-    const book = getBook()
+    const saved = getSavedBook()
+    // Recheck inside the lock. Another tab may have saved a book since opening the form.
+    if (exampleId ? saved !== null : saved === null)
+      throw Error('The book changed. Reopen the family book.')
+    const book = saved ?? example(exampleId)
     update(book)
     localStorage.setItem(key, JSON.stringify(book))
     return book

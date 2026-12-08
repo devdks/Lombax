@@ -4,7 +4,7 @@ import {
   basin,
   changeBook,
   example,
-  getBook,
+  getSavedBook,
   home,
   isPresent,
   key,
@@ -41,16 +41,11 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)'),
   content = $('content'),
   plot = chronology($('chart'))
 let book,
+  exampleId,
+  savedBook,
   loadProblem = '',
   opener,
   timer
-try {
-  book = getBook()
-} catch {
-  book = example()
-  loadProblem =
-    'This saved book could not be read. Your original data is still in this browser.'
-}
 let focusId = 'mara',
   mateId = 'robin',
   selectedId = null,
@@ -62,9 +57,25 @@ let focusId = 'mara',
   lastGrow,
   version = 0,
   showNames = true
-try {
-  const saved = JSON.parse(sessionStorage.getItem('kinmere.place'))
-  if (saved && book.people.some((p) => p.id === saved.focusId)) {
+const person = (id) => book.people.find((p) => p.id === id)
+const previewing = () => Boolean(savedBook && exampleId)
+function openBook() {
+  let saved
+  try {
+    saved = JSON.parse(sessionStorage.getItem('kinmere.place'))
+  } catch {}
+  exampleId = savedBook
+    ? null
+    : saved?.exampleId === 'original'
+      ? 'original'
+      : 'expanded'
+  book = savedBook ?? example(exampleId)
+  focusId = person('mara') ? 'mara' : book.people[0].id
+  if (
+    saved &&
+    (saved.exampleId ?? null) === exampleId &&
+    person(saved.focusId)
+  ) {
     focusId = saved.focusId
     mateId = saved.mateId
     when = Number.isFinite(saved.when) ? saved.when : 1987
@@ -75,14 +86,21 @@ try {
       ? Math.max(0, saved.childPage)
       : 0
   }
-} catch {}
-const person = (id) => book.people.find((p) => p.id === id)
-if (!person(focusId)) focusId = book.people[0].id
+}
+try {
+  savedBook = getSavedBook()
+} catch {
+  loadProblem =
+    'This saved book could not be read. Your original data is still in this browser.'
+}
+openBook()
 function remember() {
+  if (previewing()) return
   try {
     sessionStorage.setItem(
       'kinmere.place',
       JSON.stringify({
+        exampleId,
         focusId,
         mateId,
         world,
@@ -93,6 +111,21 @@ function remember() {
       }),
     )
   } catch {}
+}
+function switchBook(id) {
+  if (id) {
+    exampleId = id
+    book = example(id)
+    world = 'relief'
+    showNames = true
+    when = 1987
+    navigate('mara', 'robin')
+  } else {
+    openBook()
+    selectedId = lastGrow = null
+    dialog.close()
+    render()
+  }
 }
 function notice(s) {
   $('status').textContent = s
@@ -164,7 +197,8 @@ function navigate(id, via = null) {
   render()
 }
 const chartCapacity = () => (innerWidth < 600 ? 6 : 8)
-const childCapacity = () => (innerWidth < 620 ? 2 : 4)
+const childCapacity = () =>
+  innerWidth >= 620 ? 4 : exampleId === 'expanded' ? 3 : 2
 function orderedLives(k) {
   return k.all
     .filter((p) => year(p.born) !== null)
@@ -208,14 +242,25 @@ function lakeButtons(junctions) {
 }
 // Prefer the original bank, then fit the pin beside or above a nearby control.
 // Constrain horizontal movement so its leader still reaches the sampled river.
-function pinPosition(tx, ty, bank, bw, bh, width, height, occupied) {
+function pinPosition(
+  tx,
+  ty,
+  bank,
+  bw,
+  bh,
+  width,
+  height,
+  occupied,
+  tight = false,
+) {
   const x = clamp(tx, bw / 2 + 2, width - bw / 2 - 2)
   const y = clamp(ty + bank * (bh / 2 + 15), bh / 2, height - bh / 2)
+  const gap = tight ? 1 : 4
   const xs = [x],
     ys = [y]
   for (const box of occupied) {
     const dx = (bw + box.w) / 2 + 5
-    const dy = (bh + box.h) / 2 + 6
+    const dy = (bh + box.h) / 2 + gap + (tight ? 0 : 2)
     xs.push(box.x - dx, box.x + dx)
     ys.push(box.y - dy, box.y + dy)
   }
@@ -232,7 +277,7 @@ function pinPosition(tx, ty, bank, bw, bh, width, height, occupied) {
         occupied.some(
           (box) =>
             Math.abs(px - box.x) < (bw + box.w) / 2 + 3 &&
-            Math.abs(py - box.y) < (bh + box.h) / 2 + 4,
+            Math.abs(py - box.y) < (bh + box.h) / 2 + gap,
         )
       )
         continue
@@ -241,6 +286,9 @@ function pinPosition(tx, ty, bank, bw, bh, width, height, occupied) {
       if (cost === 0) return best
     }
   }
+  // On a rotated phone view two outlets can project onto the same spot.
+  if (!tight && distance === Infinity)
+    return pinPosition(tx, ty, bank, bw, bh, width, height, occupied, true)
   return best
 }
 function labels(nodes, junctions = []) {
@@ -474,6 +522,7 @@ async function render(event = null) {
     home(book, k.focus.family) + ' watershed · choose family',
   )
   $('anchor').textContent = 'Life record ↗'
+  $('add').textContent = previewing() ? 'Back to my book' : '＋ Add kin'
   $('anchor').setAttribute('aria-label', 'Read the record of ' + k.focus.name)
   $('chartMode').setAttribute('aria-pressed', chart)
   $('reliefMode').setAttribute('aria-pressed', !chart)
@@ -679,30 +728,49 @@ function record(id) {
       group('Children', kin.children) +
       '<div class="actions">' +
       action('Follow this life ↗', 'follow', id, 'action') +
-      action('Add kin', 'add', id) +
-      action('Edit record', 'edit', id) +
+      (previewing()
+        ? action('Back to my book', 'switch')
+        : action('Add kin', 'add', id) + action('Edit record', 'edit', id)) +
       '</div>',
   )
 }
 function directory(families = false) {
-  const demo = JSON.stringify(book) === JSON.stringify(example())
+  const choice = (id, label) => {
+    const active = id === exampleId
+    return `<button data-do="switch" data-id="${id}" aria-pressed="${active}"
+      class="${active ? 'action' : ''}">${active ? '✓ ' : ''}${label}</button>`
+  }
   show(
     '<h2>' +
       (families ? 'Watersheds' : 'Family book') +
-      '</h2><div class="catalog"><label for="find">Find a name or family</label><input id="find" type="search" autocomplete="off"><div id="results"></div></div><div class="actions">' +
-      action(
-        demo ? 'Start my family' : 'Start another family',
-        demo ? 'start' : 'found',
-        '',
-        'action',
-      ) +
-      action('Download family book', 'download') +
-      action('Restore a book', 'upload') +
-      '</div><p class="desc">' +
-      (demo
-        ? 'The Venn family is fictional. Start your own book with one person. '
+      '</h2><h3>Venn examples</h3><div class="actions">' +
+      choice('original', 'Original · 1 union') +
+      choice('expanded', 'Expanded · 2 unions') +
+      (previewing() ? action('Back to my book', 'switch') : '') +
+      '</div>' +
+      (previewing()
+        ? '<p class="desc">Read-only preview. Your saved book is unchanged.</p>'
         : '') +
-      'Your records are saved in this browser.</p><input id="file" type="file" accept=".json" hidden>',
+      '<div class="catalog"><label for="find">Find a name or family</label><input id="find" type="search" autocomplete="off"><div id="results"></div></div><div class="actions">' +
+      (previewing()
+        ? ''
+        : action(
+            exampleId ? 'Start my family' : 'Start another family',
+            exampleId ? 'start' : 'found',
+            '',
+            'action',
+          )) +
+      action('Download family book', 'download') +
+      (previewing() ? '' : action('Restore a book', 'upload')) +
+      '</div>' +
+      (previewing()
+        ? ''
+        : '<p class="desc">' +
+          (exampleId
+            ? 'The Venn family is fictional. Start your own book with one person. '
+            : '') +
+          'Your records are saved in this browser.</p>') +
+      '<input id="file" type="file" accept=".json" hidden>',
   )
   function list() {
     const q = $('find').value.trim().toLocaleLowerCase()
@@ -850,8 +918,6 @@ function edit(kind, id) {
       const newId = editing ? id : existing || crypto.randomUUID()
       book = await changeBook((next) => {
         if (kind === 'start') {
-          if (JSON.stringify(next) !== JSON.stringify(example()))
-            throw Error('The book changed. Reopen the family book.')
           for (const k of ['people', 'families', 'pairs', 'descent'])
             next[k] = []
         }
@@ -912,7 +978,9 @@ function edit(kind, id) {
         }
         if (role === 'parent') linkParent(next, newId, id)
         if (role === 'partner') linkPartners(next, id, newId)
-      })
+      }, exampleId)
+      savedBook = book
+      exampleId = null
       dialog.close()
       page = 0
       childPage = 0
@@ -1032,7 +1100,13 @@ async function restore() {
           localStorage.setItem(key, JSON.stringify(checked))
           book = checked
           loadProblem = ''
-        } else book = await changeBook((next) => Object.assign(next, checked))
+        } else
+          book = await changeBook(
+            (next) => Object.assign(next, checked),
+            exampleId,
+          )
+        savedBook = book
+        exampleId = null
         navigate(book.people[0].id)
         notice('Family book restored')
       } catch (e) {
@@ -1051,6 +1125,7 @@ content.onclick = (e) => {
   if (d === 'record') record(id)
   if (d === 'follow') navigate(id)
   if (d === 'book') directory()
+  if (d === 'switch') switchBook(id)
   if (d === 'pair') {
     mateId = id
     childPage = 0
@@ -1068,7 +1143,7 @@ content.onclick = (e) => {
   if (d === 'upload') $('file').click()
 }
 $('anchor').onclick = () => record(focusId)
-$('add').onclick = () => edit('add', focusId)
+$('add').onclick = () => (previewing() ? switchBook() : edit('add', focusId))
 $('directory').onclick = () => directory()
 $('familyPick').onclick = () => directory(true)
 
@@ -1087,7 +1162,11 @@ new ResizeObserver(([entry]) => {
 window.addEventListener('storage', (e) => {
   if (e.key !== key) return
   try {
-    book = getBook()
+    const wasPreviewing = previewing()
+    savedBook = getSavedBook()
+    if (wasPreviewing && savedBook) return
+    book = savedBook ?? example()
+    exampleId = savedBook ? null : 'expanded'
     if (!person(focusId)) focusId = book.people[0].id
     if (dialog.open) dialog.close()
     lastGrow = null
