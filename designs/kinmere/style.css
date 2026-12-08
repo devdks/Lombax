@@ -353,6 +353,86 @@ body[data-world='relief'] .name:after {
   background: #f6e2c2;
   left: calc(50% + var(--pin-offset) - 1.5px);
 }
+body[data-world='relief'] #field.wide-shore {
+  overflow-x: auto;
+  min-height: max(260px, 36svh, calc(115px + var(--shore-width) * 0.42));
+  scrollbar-width: thin;
+  scrollbar-color: #b99576 transparent;
+}
+body[data-world='relief'] .wide-shore :is(#relief, #labels, #lakes) {
+  min-width: var(--shore-width);
+}
+body[data-world='relief'] .wide-shore.pan #relief {
+  touch-action: pan-x pan-y;
+}
+.outlet-number,
+body[data-world='relief'] #outlets .name:before {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  font: 500 13px/1 var(--small);
+  color: #27232b;
+  background: #ffe2c4;
+  box-shadow: 0 0 0 1px #27232b;
+}
+.outlet-number {
+  position: absolute;
+  width: var(--diameter);
+  height: var(--diameter);
+  font-size: min(13px, calc(var(--diameter) - 3px));
+  transform: translate(-50%, -50%);
+}
+.outlet-number.traced {
+  outline: 2px solid #fff1dc;
+  outline-offset: 2px;
+}
+.wide-shore.pan .flow-key {
+  display: none;
+}
+.wide-shore.pan:after {
+  position: sticky;
+  left: 0;
+  display: block;
+  width: fit-content;
+  content: '↔  Scroll along the river';
+  color: #dec2ab;
+  font: 500 12px/1.5 var(--small);
+  letter-spacing: 0.06em;
+}
+.outlet-number[data-highlight='true'] {
+  color: #fff1dc;
+  background: #27232b;
+  box-shadow: 0 0 0 2px var(--warm);
+}
+#outlets {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 7px 10px;
+  padding: 6px 0 10px;
+}
+body[data-world='relief'] #outlets .name {
+  position: relative;
+  transform: none;
+  padding: 6px 9px 6px 33px;
+  min-height: 44px;
+  max-width: 100%;
+}
+body[data-world='relief'] #outlets .name:before {
+  content: attr(data-number);
+  left: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+body[data-world='relief'] #outlets .name:after {
+  display: none;
+}
+body[data-world='relief'] #outlets .name span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .name[data-bank='below']:before {
   bottom: 100%;
 }

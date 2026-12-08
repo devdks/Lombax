@@ -102,13 +102,15 @@ export function riverRelief(canvas, onLabels, reduced) {
   const scratch = new T.Vector3(),
     marker = new T.Object3D()
   let plan,
+    halfWidth = extent.x,
     visible = false,
     rotation = -0.08,
     frame = 0,
     start = 0,
     releaseStart = 0,
     outlet = false,
-    releaseFrom = 0
+    releaseFrom = 0,
+    releaseTo = extent.x
   let labelPoints = [],
     sceneTag
   scene.add(new T.HemisphereLight(0xfff3d0, 0x605048, 1.8))
@@ -161,7 +163,7 @@ export function riverRelief(canvas, onLabels, reduced) {
   }
   function build(target) {
     clear()
-    const nx = 264,
+    const nx = Math.ceil(halfWidth * 22),
       nz = 116
     const positions = [],
       beds = [],
@@ -173,7 +175,7 @@ export function riverRelief(canvas, onLabels, reduced) {
       for (let i = 0; i <= nx; i++) {
         const u = i / nx,
           v = j / nz
-        const x = (2 * u - 1) * extent.x,
+        const x = (2 * u - 1) * halfWidth,
           z = (2 * v - 1) * extent.z
         const s = sample(x, z, target)
         positions.push(x, 0, z)
@@ -244,14 +246,14 @@ export function riverRelief(canvas, onLabels, reduced) {
       (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
     const trees = [],
       rocks = []
-    for (let i = 0; i < 52; i++) {
-      const cx = (random() - 0.5) * 22.8,
+    for (let i = 0; i < (52 * halfWidth) / extent.x; i++) {
+      const cx = (random() - 0.5) * (2 * halfWidth - 1.2),
         cz = (random() - 0.5) * 10
       const grove = random() > 0.28
       for (let j = 0; j < 9; j++) {
         const x = cx + (random() - 0.5) * 1.45,
           z = cz + (random() - 0.5) * 0.83
-        if (Math.abs(x) > 11.86 || Math.abs(z) > 5.26) continue
+        if (Math.abs(x) > halfWidth - 0.14 || Math.abs(z) > 5.26) continue
         const { d, h } = sample(x, z)
         if (d < (grove ? 0.44 : 0.12)) continue
         const s = 0.13 + random() * 0.19
@@ -318,7 +320,7 @@ export function riverRelief(canvas, onLabels, reduced) {
     if (!w || !h) return
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75))
     renderer.setSize(w, h, false)
-    const mobile = w < 620
+    const mobile = canvas.parentElement.clientWidth < 620
     group.scale.set(mobile ? 0.66 : 1, 1, mobile ? 1.06 : 1)
     camera.position.set(
       Math.sin(rotation) * 18,
@@ -328,10 +330,19 @@ export function riverRelief(canvas, onLabels, reduced) {
     camera.lookAt(0, 0.75, 0)
     camera.updateMatrixWorld()
     const aspect = w / h
+    // Include the rotated corners of a longer slab, including the cut face.
+    const across = halfWidth * group.scale.x
+    const depth = extent.z * group.scale.z
+    const sin = Math.abs(Math.sin(rotation)),
+      cos = Math.cos(rotation)
+    const tilt = camera.position.y / Math.hypot(camera.position.y, 18)
+    const extra = (halfWidth - extent.x) * group.scale.x
     const halfH = Math.max(
       mobile ? 5.65 : 5.95,
-      (mobile ? 8.85 : 13.05) / aspect,
-      (mobile ? 8.85 : 12.6) * Math.abs(Math.sin(rotation)) * 0.55 + 4.7,
+      ((mobile ? 8.85 : 13.05) + extra) / aspect,
+      (mobile ? 8.85 : 12.6) * sin * 0.55 + 4.7,
+      plan.wide ? (across * cos + depth * sin + 0.2) / aspect : 0,
+      plan.wide ? (across * sin + depth * cos) * tilt + 1.4 : 0,
     )
     camera.left = -halfH * aspect
     camera.right = halfH * aspect
@@ -345,7 +356,7 @@ export function riverRelief(canvas, onLabels, reduced) {
       scratch.project(camera)
       return { ...p, x: (scratch.x + 1) * 50, y: (1 - scratch.y) * 50 }
     }
-    onLabels(labelPoints.map(project), plan.junctions.map(project))
+    onLabels(labelPoints.map(project), plan.junctions.map(project), plan.wide)
     renderer.render(scene, camera)
   }
   function animate(stamp) {
@@ -355,10 +366,10 @@ export function riverRelief(canvas, onLabels, reduced) {
     if (!reduced.matches) uniforms.time.value = (stamp - start) * 0.001
     if (outlet) {
       const t = reduced.matches ? 1 : clamp((stamp - releaseStart) / 2600, 0, 1)
-      uniforms.front.value = releaseFrom - 1 + (14 - releaseFrom) * t
+      uniforms.front.value = releaseFrom - 1 + (releaseTo + 2 - releaseFrom) * t
       if (t === 1) {
         outlet = false
-        uniforms.front.value = 16
+        uniforms.front.value = halfWidth + 4
         canvas.dataset.flow = 'open'
       }
     }
@@ -378,6 +389,7 @@ export function riverRelief(canvas, onLabels, reduced) {
     setPlan(next, namedChildren, event, selectedId = null) {
       visible = true
       plan = next
+      halfWidth = plan.halfWidth ?? extent.x
       plan.junctions.forEach((lake, i) => {
         lake.branch = i + 1
       })
@@ -390,8 +402,9 @@ export function riverRelief(canvas, onLabels, reduced) {
       build(target?.person.id)
       outlet = !!target && !reduced.matches
       releaseStart = performance.now()
-      releaseFrom = target?.from ?? -12
-      uniforms.front.value = outlet ? releaseFrom - 1 : 16
+      releaseFrom = target?.from ?? -halfWidth
+      releaseTo = target?.to ?? halfWidth
+      uniforms.front.value = outlet ? releaseFrom - 1 : halfWidth + 4
       canvas.dataset.flow = outlet ? 'opening' : 'open'
       const named = new Set([
         plan.routes[0].person,

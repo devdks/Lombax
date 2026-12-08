@@ -52,7 +52,6 @@ let focusId = 'mara',
   world = 'relief',
   when = 1987,
   page = 0,
-  childPage = 0,
   engine,
   lastGrow,
   version = 0,
@@ -82,9 +81,6 @@ function openBook() {
     world = saved.world === 'chart' ? 'chart' : 'relief'
     showNames = saved.showNames !== false
     page = Number.isSafeInteger(saved.page) ? Math.max(0, saved.page) : 0
-    childPage = Number.isSafeInteger(saved.childPage)
-      ? Math.max(0, saved.childPage)
-      : 0
   }
 }
 try {
@@ -106,7 +102,6 @@ function remember() {
         world,
         when,
         page,
-        childPage,
         showNames,
       }),
     )
@@ -192,13 +187,10 @@ function navigate(id, via = null) {
   lastGrow = null
   const index = orderedLives(scene()).findIndex((p) => p.id === id)
   page = Math.floor(Math.max(0, index) / chartCapacity())
-  childPage = 0
   if (dialog.open) dialog.close()
   render()
 }
 const chartCapacity = () => (innerWidth < 600 ? 6 : 8)
-const childCapacity = () =>
-  innerWidth >= 620 ? 4 : exampleId === 'expanded' ? 3 : 2
 function orderedLives(k) {
   return k.all
     .filter((p) => year(p.born) !== null)
@@ -304,22 +296,51 @@ function pinPosition(
     )
   return best
 }
-function labels(nodes, junctions = []) {
+// On broad shores align names with their own channels. If that would run
+// leaders through adjacent names, use matching stream numbers and wrap the
+// same buttons below the terrain. Never hide a sibling behind a page change.
+let nameButtons = []
+function revealOutlet(marker) {
+  const field = $('field')
+  if (!field.classList.contains('pan')) return
+  const x = marker.offsetLeft - field.scrollLeft
+  if (x < 24 || x > field.clientWidth - 24)
+    field.scrollLeft = marker.offsetLeft - field.clientWidth / 2
+}
+function labels(nodes, junctions = [], wide = false) {
   const holder = $('labels'),
-    w = holder.clientWidth,
-    h = holder.clientHeight,
+    outlets = $('outlets'),
+    w = $('relief').clientWidth,
+    h = $('relief').clientHeight,
     isChart = world === 'chart'
+  const kids = wide ? nodes.filter((n) => n.role === 'Child') : []
+  const pitch = kids
+    .slice(1)
+    .reduce(
+      (gap, n, i) => Math.min(gap, ((n.x - kids[i].x) * w) / 100),
+      Infinity,
+    )
+  const numbered =
+    wide &&
+    (w < 620 || pitch < 92 || kids.some((n) => n.person.name.length > 12))
+  const diameter = clamp(Math.floor(pitch - 4), 14, 19)
+  holder.style.setProperty('--diameter', diameter + 'px')
+  outlets.hidden = !numbered || !showNames
+  $('field').classList.toggle('pan', wide && w > $('field').clientWidth)
   if (!isChart) lakeButtons(junctions)
   const combined =
     junctions.length > 1 ||
     (junctions.length && nodes.some((n) => n.role === 'Child' && !n.junction))
   const signature = JSON.stringify([
     world,
+    numbered,
     ...nodes.map((n) => [n.person.id, n.person.name, n.role]),
   ])
   if (holder.dataset.key !== signature) {
     holder.dataset.key = signature
     holder.replaceChildren()
+    outlets.replaceChildren()
+    nameButtons = []
     for (const n of nodes) {
       const b = document.createElement('button')
       b.type = 'button'
@@ -336,7 +357,23 @@ function labels(nodes, junctions = []) {
             scene().mates.some((p) => p.id === n.person.id) ? focusId : null,
           )
       }
-      holder.append(b)
+      nameButtons.push(b)
+      if (numbered && n.role === 'Child') {
+        const marker = document.createElement('span')
+        marker.className = 'outlet-number'
+        marker.setAttribute('aria-hidden', 'true')
+        marker.textContent = b.dataset.number = String(
+          outlets.children.length + 1,
+        )
+        marker.dataset.person = n.person.id
+        b.onfocus = b.onmouseenter = () => {
+          revealOutlet(marker)
+          marker.classList.add('traced')
+        }
+        b.onblur = b.onmouseleave = () => marker.classList.remove('traced')
+        holder.append(marker)
+        outlets.append(b)
+      } else holder.append(b)
     }
   }
   holder.hidden = !isChart && !showNames
@@ -347,13 +384,17 @@ function labels(nodes, junctions = []) {
     h: 44,
   }))
   // Place the clustered outlets first. Preserve the DOM order for the keyboard.
-  const pins = nodes.map((node, i) => ({ node, button: holder.children[i] }))
-  if (combined)
+  const pins = nodes.map((node, i) => ({
+    node,
+    button: nameButtons[i],
+    pin: holder.children[i],
+  }))
+  if (combined || wide)
     pins.sort(
       (a, b) =>
         Number(b.node.role === 'Child') - Number(a.node.role === 'Child'),
     )
-  pins.forEach(({ node: n, button: b }) => {
+  pins.forEach(({ node: n, button: b, pin }) => {
     const active = n.person.id === focusId
     b.dataset.selected = active
     b.lastChild.textContent = n.person.name
@@ -367,6 +408,28 @@ function labels(nodes, junctions = []) {
     b.dataset.highlight = !isChart && n.junction?.mate.id === selectedId
     b.title = n.person.name + ' · ' + span(n.person)
     b.setAttribute('aria-label', (active ? 'Read ' : 'Follow ') + n.person.name)
+    if (pin !== b) {
+      pin.style.left = n.x + '%'
+      pin.style.top = n.y + '%'
+      pin.dataset.branch = b.dataset.branch
+      pin.dataset.highlight = b.dataset.highlight
+      b.setAttribute(
+        'aria-label',
+        'Follow ' +
+          n.person.name +
+          ', outlet ' +
+          b.dataset.number +
+          ', ' +
+          b.firstChild.textContent,
+      )
+      positions.push({
+        x: (n.x * w) / 100,
+        y: (n.y * h) / 100,
+        w: diameter + 1,
+        h: diameter + 1,
+      })
+      return
+    }
     if (isChart) {
       b.style.setProperty('--swatch', n.color)
       b.style.left = '0'
@@ -378,13 +441,13 @@ function labels(nodes, junctions = []) {
         ty = (n.y * h) / 100
       const bank =
         n.role === 'Selected life' ||
-        (n.role === 'Child' && (combined || n.y > 50))
+        (n.role === 'Child' && (wide || combined || n.y > 50))
           ? 1
           : -1
       // Share the space between sibling streams before placing either name.
       // Keep each vertical leader inside its own label, even on a narrow bank.
       let offset = 0
-      if (combined && n.role === 'Child') {
+      if (combined && !wide && n.role === 'Child') {
         const siblings = nodes.filter(
           (other) =>
             other !== n &&
@@ -409,7 +472,7 @@ function labels(nodes, junctions = []) {
         offset,
       )
       positions.push({ x, y, w: bw, h: bh })
-      if (combined && n.role === 'Child') {
+      if ((combined || wide) && n.role === 'Child') {
         const edge = y - (Math.sign(y - ty) * bh) / 2
         positions.push({
           x: tx,
@@ -477,7 +540,8 @@ function describeRelief(k) {
   const selected = k.groups.find((g) => g.mate.id === selectedId)
   const multiple = k.groups.length > 1 || (k.groups.length && k.solo.length)
   const group = selected || (!multiple && k.groups[0])
-  const childNames = (kids) => kids.map(firstName).join(', ')
+  const childNames = (kids) =>
+    kids.length > 6 ? childCount(kids.length) : kids.map(firstName).join(', ')
   $('allUnions').hidden = !k.groups.length
   $('allUnions').textContent = k.groups.some((g) => g.paired)
     ? 'All unions'
@@ -550,7 +614,7 @@ function selectJunction(id) {
   engine?.select(id)
   for (const b of $('lakes').children)
     b.setAttribute('aria-pressed', b.dataset.mate === id)
-  for (const b of $('labels').children)
+  for (const b of document.querySelectorAll('#labels > *, #outlets > *'))
     b.dataset.highlight = b.dataset.branch === id
   describeRelief(scene())
 }
@@ -604,17 +668,20 @@ async function render(event = null) {
         if (turn !== version) return
         engine = riverRelief($('relief'), labels, reduced)
       }
-      const size = childCapacity(),
-        pages = Math.max(1, Math.ceil(k.children.length / size))
-      childPage = Math.min(childPage, pages - 1)
-      const children = k.children.slice(
-        childPage * size,
-        (childPage + 1) * size,
+      $('more').hidden = true
+      const plan = familyWaterways(k)
+      $('field').classList.toggle('wide-shore', !!plan.wide)
+      $('field').style.setProperty(
+        '--shore-width',
+        plan.wide ? Math.ceil(plan.halfWidth * 16) + 'px' : '0px',
       )
-      $('more').hidden = pages === 1
-      $('more').textContent =
-        'Outlet names ' + (childPage + 1) + ' / ' + pages + ' →'
-      engine.setPlan(familyWaterways(k), children, event, selectedId)
+      engine.setPlan(plan, k.children, event, selectedId)
+      if (event) {
+        const marker = Array.from($('labels').children).find(
+          (b) => b.dataset.person === event.id,
+        )
+        if (marker) revealOutlet(marker)
+      }
     } catch (e) {
       console.warn(e)
       world = 'chart'
@@ -662,6 +729,7 @@ $('alive').onclick = () => {
 let pointer
 $('field').addEventListener('pointerdown', (e) => {
   if (e.target.tagName !== 'CANVAS') return
+  if (e.pointerType === 'touch' && $('field').classList.contains('pan')) return
   pointer = {
     x: e.clientX,
     y: e.clientY,
@@ -716,12 +784,7 @@ $('names').onclick = () => {
 $('release').onclick = () => {
   const k = scene(),
     selected = k.groups.find((g) => g.mate.id === selectedId),
-    kids =
-      selected?.children ??
-      k.children.slice(
-        childPage * childCapacity(),
-        (childPage + 1) * childCapacity(),
-      )
+    kids = selected?.children ?? k.children
   const p =
     kids.find((c) => c.id === lastGrow?.id) ||
     kids[0] ||
@@ -735,12 +798,7 @@ $('release').onclick = () => {
   )
 }
 $('more').onclick = () => {
-  if (world === 'chart')
-    page =
-      (page + 1) % Math.ceil(orderedLives(scene()).length / chartCapacity())
-  else
-    childPage =
-      (childPage + 1) % Math.ceil(scene().children.length / childCapacity())
+  page = (page + 1) % Math.ceil(orderedLives(scene()).length / chartCapacity())
   lastGrow = null
   render()
 }
@@ -1037,7 +1095,6 @@ function edit(kind, id) {
       exampleId = null
       dialog.close()
       page = 0
-      childPage = 0
       lastGrow = null
       focusId = found ? newId : id
       selectedId = null
@@ -1058,8 +1115,6 @@ function edit(kind, id) {
         mateId = other || 'solo'
         lastGrow = { id: newId, birth: true }
         when = year(person(newId).born) ?? when
-        const index = scene().children.findIndex((q) => q.id === newId)
-        childPage = Math.floor(Math.max(0, index) / childCapacity())
       }
       if (world === 'chart') {
         const ordered = scene()
@@ -1182,7 +1237,6 @@ content.onclick = (e) => {
   if (d === 'switch') switchBook(id)
   if (d === 'pair') {
     mateId = id
-    childPage = 0
     lastGrow = null
     dialog.close()
     if (world === 'relief') {
@@ -1202,16 +1256,13 @@ $('directory').onclick = () => directory()
 $('familyPick').onclick = () => directory(true)
 
 let fieldSize = ''
-let lastCapacity = childCapacity()
 new ResizeObserver(([entry]) => {
   const { width, height } = entry.contentRect,
     size = width + 'x' + height
   if (size === fieldSize) return
   fieldSize = size
   if (world === 'chart') drawChart(scene())
-  else if (childCapacity() !== lastCapacity) render()
   else engine?.resize()
-  lastCapacity = childCapacity()
 }).observe($('field'))
 window.addEventListener('storage', (e) => {
   if (e.key !== key) return
