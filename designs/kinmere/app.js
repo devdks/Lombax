@@ -251,15 +251,17 @@ function pinPosition(
   width,
   height,
   occupied,
+  offset = 0,
   tight = false,
 ) {
-  const x = clamp(tx, bw / 2 + 2, width - bw / 2 - 2)
+  const x = clamp(tx + offset, bw / 2 + 2, width - bw / 2 - 2)
   const y = clamp(ty + bank * (bh / 2 + 15), bh / 2, height - bh / 2)
   const gap = tight ? 1 : 4
   const xs = [x],
     ys = [y]
+  if (tight) xs.push(bw / 2, width - bw / 2)
   for (const box of occupied) {
-    const dx = (bw + box.w) / 2 + 5
+    const dx = (bw + box.w) / 2 + (tight ? 1 : 5)
     const dy = (bh + box.h) / 2 + gap + (tight ? 0 : 2)
     xs.push(box.x - dx, box.x + dx)
     ys.push(box.y - dy, box.y + dy)
@@ -276,7 +278,7 @@ function pinPosition(
         cost >= distance ||
         occupied.some(
           (box) =>
-            Math.abs(px - box.x) < (bw + box.w) / 2 + 3 &&
+            Math.abs(px - box.x) < (bw + box.w) / 2 + (tight ? 1 : 3) &&
             Math.abs(py - box.y) < (bh + box.h) / 2 + gap,
         )
       )
@@ -286,9 +288,20 @@ function pinPosition(
       if (cost === 0) return best
     }
   }
-  // On a rotated phone view two outlets can project onto the same spot.
-  if (!tight && distance === Infinity)
-    return pinPosition(tx, ty, bank, bw, bh, width, height, occupied, true)
+  // Try a tighter gap before sending a name across the river on a phone.
+  if (!tight && distance > bh)
+    return pinPosition(
+      tx,
+      ty,
+      bank,
+      bw,
+      bh,
+      width,
+      height,
+      occupied,
+      offset,
+      true,
+    )
   return best
 }
 function labels(nodes, junctions = []) {
@@ -333,9 +346,15 @@ function labels(nodes, junctions = []) {
     w: 44,
     h: 44,
   }))
-  nodes.forEach((n, i) => {
-    const b = holder.children[i],
-      active = n.person.id === focusId
+  // Place the clustered outlets first. Preserve the DOM order for the keyboard.
+  const pins = nodes.map((node, i) => ({ node, button: holder.children[i] }))
+  if (combined)
+    pins.sort(
+      (a, b) =>
+        Number(b.node.role === 'Child') - Number(a.node.role === 'Child'),
+    )
+  pins.forEach(({ node: n, button: b }) => {
+    const active = n.person.id === focusId
     b.dataset.selected = active
     b.lastChild.textContent = n.person.name
     b.firstChild.textContent =
@@ -362,8 +381,43 @@ function labels(nodes, junctions = []) {
         (n.role === 'Child' && (combined || n.y > 50))
           ? 1
           : -1
-      const { x, y } = pinPosition(tx, ty, bank, bw, bh, w, h, positions)
+      // Share the space between sibling streams before placing either name.
+      // Keep each vertical leader inside its own label, even on a narrow bank.
+      let offset = 0
+      if (combined && n.role === 'Child') {
+        const siblings = nodes.filter(
+          (other) =>
+            other !== n &&
+            other.role === 'Child' &&
+            other.junction === n.junction,
+        )
+        if (siblings.length === 1) {
+          const dx = ((n.x - siblings[0].x) * w) / 100
+          offset =
+            Math.sign(dx) * clamp((bw + 12 - Math.abs(dx)) / 2, 0, bw / 2 - 5)
+        }
+      }
+      const { x, y } = pinPosition(
+        tx,
+        ty,
+        bank,
+        bw,
+        bh,
+        w,
+        h,
+        positions,
+        offset,
+      )
       positions.push({ x, y, w: bw, h: bh })
+      if (combined && n.role === 'Child') {
+        const edge = y - (Math.sign(y - ty) * bh) / 2
+        positions.push({
+          x: tx,
+          y: (ty + edge) / 2,
+          w: 4,
+          h: Math.abs(ty - edge),
+        })
+      }
       b.style.setProperty('--pin-offset', tx - x + 'px')
       b.style.left = x + 'px'
       b.style.top = y + 'px'

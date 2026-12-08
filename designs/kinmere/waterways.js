@@ -8,6 +8,13 @@ export function ease(a, b, value) {
 const mainBed = (x) =>
   0.92 + 0.35 * Math.sin(0.69 * x) + 0.14 * Math.sin(1.25 * x)
 
+// Fill opposite banks first, then bisect gaps without moving older outlets.
+function outletFraction(index) {
+  if (index < 2) return index
+  const divisions = 2 ** Math.floor(Math.log2(index - 1))
+  return (index - 1 - divisions + 0.5) / divisions
+}
+
 // Keep the original courses and lake dimensions for a single recorded pair.
 export function waterways(focus, mate, children) {
   const routes = []
@@ -30,9 +37,7 @@ export function waterways(focus, mate, children) {
     )
   }
   children.forEach((child, i) => {
-    // Fill the outer banks first. Opening a later outlet leaves earlier courses intact.
-    const divisions = 2 ** Math.floor(Math.log2(Math.max(1, i - 1)))
-    const fraction = i < 2 ? i : (i - 1 - divisions + 0.5) / divisions
+    const fraction = outletFraction(i)
     const dest = -3.5 + 7 * fraction
     const start = pool ? 1.9 : 1.75
     add(
@@ -100,18 +105,19 @@ export function familyWaterways({ focus, groups, solo }) {
       })
     }
     group.children.forEach((person, index) => {
-      // Fill gaps between outlets without moving the existing centerlines.
-      const divisions = 2 ** Math.floor(Math.log2(index + 1))
-      const fraction = (index + 1 - divisions + 0.5) / divisions
-      const end = x + reach * (0.48 + 0.92 * fraction)
+      // Fan out from the lake shore. Unpaired branches start on the trunk.
+      const fraction = 1 - outletFraction(index)
+      const start =
+        x - (junction?.paired ? junction.rx * 0.4 * (1 - fraction) : 0)
+      const end = x + reach * (0.28 + 0.66 * fraction)
       routes.push({
         person,
         junction,
-        from: x,
+        from: start,
         to: end,
         width: Math.min(0.31, (reach * 0.19) / group.children.length),
-        center: (t) => z + (extent.z + 0.8 - z) * ease(x, end, t),
-        labelX: x + (end - x) * 0.52,
+        center: (t) => z + (extent.z + 0.8 - z) * ease(start, end, t),
+        labelX: start + (end - start) * 0.58,
       })
     })
   })
@@ -124,7 +130,7 @@ export function scoreRoute(route, x, z) {
     // vertical wall there. Widen steep reaches across x to keep a visible bed.
     const t = clamp(x, route.from, route.to)
     const slope = (route.center(t + 0.05) - route.center(t - 0.05)) / 0.1
-    const width = route.width * Math.min(1.8, Math.hypot(1, slope))
+    const width = route.width * Math.min(3.6, Math.hypot(1, slope))
     return (
       Math.hypot(x - t, z - route.center(t)) -
       width * (1 + 0.12 * Math.sin(t * 1.8))
