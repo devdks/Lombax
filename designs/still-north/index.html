@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#070e26">
+  <title>Still North — Star trail simulator</title>
+  <link rel="icon" href="./star.svg">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main>
+    <canvas id="sky" role="img" aria-label="Star trails arc around Polaris above a mountain lake and a warmly lit cabin."></canvas>
+    <div class="scrim"></div>
+    <header>
+      <a href="../">
+        <svg viewBox="0 0 24 24"><path d="M21 12H3m7-7-7 7 7 7"/></svg>
+        Vault
+      </a>
+      <button id="sound" aria-pressed="false" aria-label="Lake ambience">
+        <svg viewBox="0 0 24 24" class="wave"><path d="M2 10v4m5-7v10M12 3v18m5-13v8m5-6v4"/></svg>
+        <span>Sound off</span>
+      </button>
+      <button id="notes">
+        <svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>
+        Field notes
+      </button>
+      <button id="view" aria-label="Hide controls" title="Hide controls">
+        <svg viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/></svg>
+      </button>
+    </header>
+    <div class="title">
+      <p class="eyebrow"><svg viewBox="0 0 44 20"><path d="M9 0Q10 9 18 10 10 11 9 20 8 11 0 10 8 9 9 0" fill="currentColor" stroke="none"/><path d="M21 10h22" stroke-width="1"/></svg>Star trail simulator</p>
+      <h1>Still <em>North</em></h1>
+    </div>
+    <button id="polaris" aria-label="About Polaris">
+      <svg viewBox="0 0 75 58"><circle cx="17" cy="41" r="13"/><path d="M26.5 31.5 48 10H73"/></svg>
+      <span>Polaris</span>
+    </button>
+    <section aria-label="Exposure controls">
+      <div class="transport">
+        <button id="play" aria-label="Play exposure" title="Play exposure">
+          <svg viewBox="0 0 24 24"><path id="symbol" d="M7 4.7Q7 3 8.6 4L21 11.2Q22 12 21 12.8L8.6 20Q7 21 7 19.3Z"/></svg>
+        </button>
+        <button id="reset" aria-label="Reset exposure to zero" title="Reset exposure to zero">
+          <svg viewBox="0 0 24 24"><path d="M4 10a8.6 8.6 0 1 1 1.2 7M4 4v6h6"/></svg>
+        </button>
+      </div>
+      <div class="meter">
+        <label for="exposure" class="eyebrow">Exposure time</label>
+        <div class="reading">
+          <button id="less" aria-label="Decrease exposure by 5 minutes"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+          <output for="exposure" aria-live="off"><span id="hours">1</span><i>h</i> <span id="minutes">30</span><i>m</i></output>
+          <button id="more" aria-label="Increase exposure by 5 minutes"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+        </div>
+      </div>
+      <div class="dial">
+        <div class="scale" aria-hidden="true"></div>
+        <div class="needle" aria-hidden="true"></div>
+        <input id="exposure" type="range" min="0" max="180" value="90" step="1">
+      </div>
+      <button id="save" aria-label="Save image" disabled>
+        <svg viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M4 16v4q0 1 1 1h14q1 0 1-1v-4"/></svg>
+        <span>Save image</span>
+      </button>
+    </section>
+    <button id="restore" aria-label="Show controls" hidden></button>
+  </main>
+
+  <dialog aria-labelledby="heading">
+    <button id="close" aria-label="Close field notes" autofocus>
+      <svg viewBox="0 0 24 24"><path d="M5 5l14 14m0-14L5 19"/></svg>
+    </button>
+    <p class="eyebrow">Field notes</p>
+    <h2 id="heading">The still point</h2>
+    <p>Face north and keep the shutter open. As Earth turns, each star traces a circle around the north celestial pole. Polaris lies so close to that axis that it barely moves.</p>
+    <p>Drag the exposure scale or press play. Watch two stars, one near Polaris and one near the edge. Both sweep the same angle, but the outer star leaves a longer trail.</p>
+    <div class="calculation"><span id="duration"></span><svg viewBox="0 0 24 24"><path d="M2 12h20m-6-6 6 6-6 6"/></svg><span id="angle"></span></div>
+    <small>This illustrated sky uses a simulated star field. The rotation rate follows Earth’s sidereal day of 23 hours and 56 minutes.</small>
+  </dialog>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
