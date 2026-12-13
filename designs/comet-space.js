@@ -1,86 +1,68 @@
 import {
-  Color, Mesh, PerspectiveCamera, Scene, ShaderMaterial, SphereGeometry,
-  SRGBColorSpace, TextureLoader, Vector2, WebGLRenderer,
+  Color, IcosahedronGeometry, Mesh, PerspectiveCamera, Scene,
+  ShaderMaterial, Vector2, WebGLRenderer,
 } from 'three'
 
-const vertexShader = /* glsl */ `
-  varying vec3 sphere;
+// Displace the same point identically across adjacent facets, including at the seam.
+function nucleus(seed) {
+  const shape = new IcosahedronGeometry(1, 15)
+  const vertices = shape.getAttribute('position')
+  for (let i = 0; i < vertices.count; i++) {
+    const x = vertices.getX(i), y = vertices.getY(i), z = vertices.getZ(i)
+    let r = 1
+    for (const frequency of [3, 7, 16, 29]) {
+      r += Math.sin(x * frequency + seed) * Math.sin(y * frequency - seed * 3)
+        * Math.cos(z * frequency + seed * 2) * .85 / frequency
+    }
+    vertices.setXYZ(i, x * r, y * r * .8, z * r * .86)
+  }
+  return shape
+}
 
+const vertexShader = /* glsl */ `
+  varying vec3 surface;
   void main() {
-    sphere = position;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    surface = (modelViewMatrix * vec4(position, 1.0)).xyz;
+    gl_Position = projectionMatrix * vec4(surface, 1.0);
   }
 `
 
 const fragmentShader = /* glsl */ `
-  uniform sampler2D art;
-  uniform float aspect;
-  uniform float hasArt;
+  varying vec3 surface;
   uniform vec3 tint;
-  uniform vec2 look;
-  uniform vec2 flight;
-  uniform float tick;
-  uniform float reveal;
+  uniform vec2 sun;
   uniform float opacity;
-  varying vec3 sphere;
-
   void main() {
-    vec3 n = normalize(sphere);
-    vec2 uv = 0.5 + (n.xy * 0.51 + look * (n.z - 0.25))
-      * vec2(min(1.0, 1.0 / aspect), min(1.0, aspect));
-    vec3 artwork = mix(tint * 0.30, texture2D(art, clamp(uv, 0.002, 0.998)).rgb, hasArt);
-    vec3 light = normalize(vec3(-0.65 + look.x, 0.72 + look.y, 0.65));
+    vec3 n = normalize(cross(dFdx(surface), dFdy(surface)));
+    vec3 light = normalize(vec3(sun, 0.34));
     float diffuse = max(dot(n, light), 0.0);
-    float rim = pow(1.0 - max(0.0, n.z), 3.1);
-    float glint = pow(max(0.0, dot(n, normalize(light + vec3(0.0, 0.0, 1.0)))), 21.0);
-    float pulse = 0.91 + sin(tick * 3.8) * 0.09;
-    float heat = pow(max(0.0, dot(n.xy, flight)), 2.5) * rim * pulse;
-    vec3 color = artwork * (0.46 + diffuse * 0.43 + n.z * 0.14)
-      + tint * (rim * (0.14 + diffuse * 0.53) + glint * (0.11 + reveal * 0.09))
-      + mix(tint, vec3(1.0), 0.45) * heat * 0.82;
+    float ice = pow(max(dot(n, normalize(light - normalize(surface))), 0.0), 9.0);
+    float rim = pow(1.0 - clamp(dot(n, -normalize(surface)), 0.0, 1.0), 3.0);
+    vec3 color = vec3(0.008) + tint * (0.036 + rim * 0.23)
+      + mix(tint, vec3(1.0), 0.56) * (diffuse * diffuse * 0.7 + ice);
     gl_FragColor = vec4(color, opacity);
     #include <colorspace_fragment>
   }
 `
 
-export function createSpace(canvas, projects, invalidate) {
-  let renderer
-  try {
-    renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true })
-  } catch {
-    return null
-  }
+export function createSpace(canvas, projects) {
+  if (!canvas.getContext('webgl2', { alpha: true, antialias: true })) return null
+  const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6))
   renderer.setClearColor(0, 0)
   const scene = new Scene()
   const distance = 1900
   const camera = new PerspectiveCamera(40, 1, 10, 2400)
   camera.position.z = distance
-  const geometry = new SphereGeometry(1, 48, 32)
-  const loader = new TextureLoader()
 
-  const bodies = projects.map(project => {
+  const bodies = projects.map((project, index) => {
     const uniforms = {
-      art: { value: null },
-      aspect: { value: 1 },
-      hasArt: { value: 0 },
       tint: { value: new Color(project.color) },
-      look: { value: new Vector2() },
-      flight: { value: new Vector2() },
-      tick: { value: 0 },
-      reveal: { value: 0 },
+      sun: { value: new Vector2(-Math.cos(project.heading), Math.sin(project.heading)) },
       opacity: { value: 1 },
     }
-    loader.load(project.image, texture => {
-      texture.colorSpace = SRGBColorSpace
-      uniforms.art.value = texture
-      uniforms.aspect.value = texture.image.width / texture.image.height
-      uniforms.hasArt.value = 1
-      project.anchor.dataset.artReady = ''
-      invalidate()
-    })
     const material = new ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true })
-    const body = new Mesh(geometry, material)
+    const body = new Mesh(nucleus(index * 2.4 + 1), material)
     scene.add(body)
     return body
   })
@@ -100,19 +82,14 @@ export function createSpace(canvas, projects, invalidate) {
   function draw(projects, time, lookX, lookY) {
     projects.forEach((project, index) => {
       const body = bodies[index]
-      body.visible = project.visible && project.x + project.r > 0 && project.x - project.r < width
-        && project.y + project.r > 0 && project.y - project.r < height
+      body.visible = project.visible
       if (!body.visible) return
       const z = project.depth + project.reveal * 225
       const scale = (distance - z) / distance
       body.position.set((project.x - width / 2) * scale, (height / 2 - project.y) * scale, z)
-      body.scale.setScalar(project.r * scale * .984)
-      const { uniforms } = body.material
-      uniforms.look.value.set(-lookX * .105 + Math.sin(time * .47 + index) * .025, lookY * .09)
-      uniforms.flight.value.set(-Math.cos(project.heading), Math.sin(project.heading))
-      uniforms.tick.value = time + index * .59
-      uniforms.reveal.value = project.reveal
-      uniforms.opacity.value = project.alpha
+      body.rotation.set(time * .12 + index, time * .15 + lookX * .3, -project.heading + lookY * .3 + index)
+      body.scale.setScalar(project.r * scale * .32)
+      body.material.uniforms.opacity.value = project.alpha
     })
     renderer.render(scene, camera)
   }

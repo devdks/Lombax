@@ -74,13 +74,49 @@ export function createDust(canvas, plasmaCanvas) {
     }
   }
 
-  function drawSky({ time, spatial, lookX, lookY, scroll }) {
-    const driftX = spatial ? lookX * 11 : 0
-    const driftY = spatial ? lookY * 8 : 0
+  // Three concentric survey lines follow the curve of the planet.
+  function drawChart() {
+    ctx.save()
+    ctx.translate(width * 1.17, height * 2.16)
+    const ink = '#c9e6ff'
+    ctx.lineWidth = .75
+    for (const [i, radius] of [1.70, 1.84, 2.27].entries()) {
+      const rx = width * radius * .85
+      const ry = height * radius
+      ctx.strokeStyle = tint(ink, i === 1 ? .15 : .095)
+      ctx.setLineDash(i === 0 ? [2, 6] : [])
+      ctx.beginPath()
+      ctx.ellipse(0, 0, rx, ry, 0, 3.86, 4.73)
+      ctx.stroke()
+      ctx.setLineDash([])
+      for (let j = 0; j < 66; j++) {
+        const angle = 3.99 + j * .011
+        const x = Math.cos(angle) * rx
+        const y = Math.sin(angle) * ry
+        if (j % 26 === 7) {
+          ctx.fillStyle = tint(ink, .7)
+          ctx.beginPath()
+          ctx.arc(x, y, 2, 0, tau)
+          ctx.fill()
+        }
+        if (i !== 1 || j % 26 > 14) continue
+        const size = j % 5 === 0 ? 8 : 3
+        ctx.beginPath()
+        ctx.moveTo(x, y)
+        ctx.lineTo(x + Math.cos(angle) * size, y + Math.sin(angle) * size)
+        ctx.stroke()
+      }
+    }
+    ctx.restore()
+  }
+
+  function drawSky({ time, lookX, lookY }) {
+    const driftX = lookX * 11
+    const driftY = lookY * 8
     ctx.fillStyle = '#e3e6ff'
     for (const star of stars) {
       const x = star.x * width + driftX * star.size
-      const y = ((star.y * height + driftY - scroll * (.016 + star.size * .04)) % height + height) % height
+      const y = ((star.y * height + driftY) % height + height) % height
       const light = .10 + star.light * (.41 + .16 * Math.sin(time * 1.2 + star.phase))
       const size = .45 + star.size ** 3 * 1.36
       ctx.globalAlpha = light
@@ -113,253 +149,116 @@ export function createDust(canvas, plasmaCanvas) {
     }
   }
 
-  function drawComet(project, time) {
-    const { x, y, r, color, heading, reveal, index, alpha, speed } = project
-    const clock = time * (1.12 + index % 3 * .11) + index * 2.7
-    const span = Math.min(width * .96, r * (4.7 + (index % 3) * .3) + 34)
-      * (1 + speed * .14 + .035 * Math.sin(clock * 4))
-    const { hot, glow } = palette(color)
+  // Paint a diffuse dust fan and the straighter ion stream in local coordinates.
+  // Cache the light field per color. Only the gas and individual grains move each frame.
+  function tail(color, slot) {
+    const colors = palette(color)
+    if (colors.tail) return colors.tail
+    const sheet = document.createElement('canvas')
+    sheet.width = 720
+    sheet.height = 360
+    const paint = sheet.getContext('2d')
+    const pixels = paint.createImageData(sheet.width, sheet.height)
+    const rgb = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16) / 255)
+    const next = random(634 + slot)
+    const strands = Array.from({ length: 512 }, () => next())
+    const bell = x => Math.exp(-x * x)
+    for (let i = 0; i < sheet.width; i++) {
+      const x = i / sheet.width
+      const spread = .017 + x * .097
+      const bend = (.16 + slot * .023) * x ** 1.5
+      const ionY = -.032 * x + x * Math.sin(x * 22 + slot) * .004
+      for (let j = 0; j < sheet.height; j++) {
+        const y = (j - sheet.height / 2) / sheet.width
+        const dustY = (y - bend) / spread
+        const ray = 240 + dustY * 52 + Math.sin(x * 17 + y * 42) * 1.4
+        const band = strands[Math.floor(ray) & 511]
+        const grain = .82 + next() * .32
+        const dust = bell(dustY) * (.55 + .26 * band + .13 * Math.sin(ray * .34))
+          + .22 * bell(dustY * .48)
+        const ion = (y - ionY) / (.006 + x * .012)
+        const gas = .74 * bell(ion) + .56 * bell(ion * .38) + .32 * bell(ion * .14)
+        const density = grain * (1 - x) ** 2 * Math.min(1, x * 32, (0.25 - Math.abs(y)) * 18)
+        const p = (j * sheet.width + i) * 4
+        for (let k = 0; k < 3; k++) {
+          const light = dust * rgb[k] * 1.25 + gas * (.30 + rgb[k] * .7)
+          pixels.data[p + k] = 255 * Math.min(1, light * density)
+        }
+        // Unpremultiply so black space stays transparent over the star field.
+        const alpha = Math.max(pixels.data[p], pixels.data[p + 1], pixels.data[p + 2])
+        if (alpha) {
+          pixels.data[p + 3] = alpha
+          for (let k = 0; k < 3; k++) pixels.data[p + k] *= 255 / alpha
+        }
+      }
+    }
+    paint.putImageData(pixels, 0, 0)
+    colors.tail = sheet
+    return sheet
+  }
 
+  function drawComet(project, time) {
+    const { x, y, r, color, heading, index, alpha, speed, slot } = project
+    const clock = time * .8 + index * 2.7
+    const span = r * (5.65 + (slot % 3) * .32) * (1 + speed * .22)
+    const { hot, glow } = palette(color)
     ctx.save()
     ctx.translate(x, y)
     ctx.rotate(heading)
-    ctx.globalAlpha = alpha
-
-    // The heated bow lights the leading edge while the plasma streams behind.
-    const halo = ctx.createRadialGradient(-r * .23, 0, r * .74, -r * .23, 0, r * 2.05)
-    halo.addColorStop(0, tint(hot, .56))
-    halo.addColorStop(.23, tint(color, .30 + reveal * .13))
-    halo.addColorStop(.48, tint(color, .095))
-    halo.addColorStop(1, tint(color, 0))
-    ctx.fillStyle = halo
-    ctx.fillRect(-r * 2.4, -r * 2.1, r * 4.6, r * 4.2)
-
     ctx.globalCompositeOperation = 'lighter'
-    for (let i = 0; i < 8; i++) {
-      const t = i / 8
-      const y = r * Math.sin(t * 9 - clock * 1.9) * .21 * Math.sin(t * 2.1)
-      const spread = r * (1.12 - t * .83)
-      ctx.globalAlpha = alpha * .35 * (1 - t)
-      ctx.drawImage(glow, r * .61 + t * span * .79 - span * .19, y - spread, span * .38, spread * 2)
+    ctx.globalAlpha = alpha
+    const trail = tail(color, slot)
+    ctx.drawImage(trail, 0, -span * .25, span, span * .5)
+    ctx.globalAlpha = alpha * .28
+    ctx.rotate(Math.sin(clock) * .022)
+    ctx.drawImage(trail, 0, -span * .32, span, span * .64)
+    ctx.globalAlpha = alpha * .34
+    ctx.drawImage(glow, -r * 1.5, -r * 1.65, r * 3.9, r * 3.3)
+    ctx.globalAlpha = alpha
+    ctx.drawImage(glow, -r * .84, -r, r * 2.25, r * 2)
+    const coma = ctx.createRadialGradient(0, 0, 0, 0, 0, r * .98)
+    coma.addColorStop(0, '#ffffff')
+    coma.addColorStop(.24, tint(hot, .96))
+    coma.addColorStop(.46, tint(color, .5))
+    coma.addColorStop(.72, tint(color, .12))
+    coma.addColorStop(1, tint(color, 0))
+    ctx.fillStyle = coma
+    ctx.fillRect(-r, -r, r * 2, r * 2)
+
+    for (const grain of streams[index % streams.length]) {
+      const age = (grain.age + time * grain.speed * .34) % 1
+      const u = age * span
+      const v = grain.spread * r * (.58 + age * 1.8) + span * .16 * age ** 1.65
+        + r * Math.sin(grain.phase + clock + age * 5) * .12
+      const size = (.36 + grain.size ** 3 * 1.12) * (1 - age * .44)
+      ctx.globalAlpha = alpha * (1 - age) ** 1.5 * (.3 + grain.light * .68)
+      ctx.fillStyle = grain.light > .5 ? hot : color
+      ctx.fillRect(u, v, size * 1.25, size)
     }
-    drawFlame(r, span, clock, color, hot, alpha)
-    drawWrap(ctx, r, span, clock, color, hot, alpha, false)
-    drawEmbers(index, r, span, time, clock, color, hot, alpha)
-    drawOrbit(r, clock, color, hot, reveal, alpha)
     ctx.restore()
 
-    if (!plasma || x + r * 2.5 < 0 || x - r * 1.3 > width
-      || y + r * 1.3 < 0 || y - r * 2.5 > height) return
+    if (!plasma) return
     plasma.save()
     plasma.translate(x, y)
     plasma.rotate(heading)
-    plasma.globalCompositeOperation = 'lighter'
-    drawWrap(plasma, r, span, clock, color, hot, alpha, true)
+    plasma.globalAlpha = alpha
+    const veil = plasma.createRadialGradient(-r * .3, 0, 0, -r * .3, 0, r * .64)
+    veil.addColorStop(0, tint(hot, .88))
+    veil.addColorStop(.46, tint(color, .46))
+    veil.addColorStop(1, tint(color, 0))
+    plasma.fillStyle = veil
+    plasma.fillRect(-r, -r, r * 2, r * 2)
     plasma.restore()
-  }
-
-  function drawWrap(surface, r, span, clock, color, hot, alpha, front) {
-    const tip = front ? r * 2.45 : span * .83
-    const light = surface.createLinearGradient(-r * 1.3, 0, tip, 0)
-    light.addColorStop(0, tint(color, front ? .63 : .72))
-    light.addColorStop(.13, tint(hot, front ? .76 : .85))
-    light.addColorStop(front ? .54 : .35, tint(color, front ? .38 : .72))
-    light.addColorStop(1, tint(color, 0))
-    surface.fillStyle = light
-
-    const layers = front
-      ? [[.96, .105, .51], [1.02, .032, .60]]
-      : [[1.09, .225, .25], [1.09, .14, .43], [1.13, .061, .63]]
-    for (const [radius, breadth, brightness] of layers) {
-      surface.globalAlpha = alpha * brightness
-      surface.beginPath()
-      // Trace both sides of the bow as one shape, then funnel them into the wake.
-      wrapEdge(surface, r, tip, clock, radius, breadth, -1, false, true)
-      wrapEdge(surface, r, tip, clock, radius, breadth, 1, true, true)
-      wrapEdge(surface, r, tip, clock, radius, breadth, 1, false, false)
-      wrapEdge(surface, r, tip, clock, radius, breadth, -1, true, false)
-      surface.closePath()
-      surface.fill()
-    }
-  }
-
-  function wrapEdge(surface, r, tip, clock, radius, breadth, side, reverse, outer) {
-    const steps = 38
-    const bend = .54
-    const rearAngle = .68
-    const band = breadth * (outer ? 1 : -1)
-    const ripple = t => Math.sin(t * 21 - clock * 6.4) * .59
-      + Math.sin(t * 34 - clock * 9.2 + side) * .41
-    const shoulder = radius + band + ripple(bend) * Math.sin(rearAngle) * (band * .57 + .058)
-    for (let i = 0; i <= steps; i++) {
-      const t = (reverse ? steps - i : i) / steps
-      const flicker = ripple(t)
-      let x
-      let y
-      if (t < bend) {
-        const angle = Math.PI - t / bend * (Math.PI - rearAngle)
-        const edge = radius + band + flicker * Math.sin(angle) * (band * .57 + .058)
-        x = r * edge * Math.cos(angle)
-        y = r * side * edge * Math.sin(angle)
-      } else {
-        const u = (t - bend) / (1 - bend)
-        x = r * shoulder * Math.cos(rearAngle) * (1 - u) + tip * u
-        y = r * (side * shoulder * Math.sin(rearAngle) * (1 - u) ** 2.6
-          + (.12 * Math.sin(u * 11 - clock * 2.8 + side) + .06 * flicker) * Math.sin(u * Math.PI))
-      }
-      if (i === 0 && side === -1 && !reverse && outer) surface.moveTo(x, y)
-      else surface.lineTo(x, y)
-    }
-  }
-
-  function drawFlame(r, span, clock, color, hot, alpha) {
-    const root = r * .38
-    const gradient = ctx.createLinearGradient(root, 0, span, 0)
-    gradient.addColorStop(0, tint(hot, .94))
-    gradient.addColorStop(.2, tint(hot, .83))
-    gradient.addColorStop(.44, tint(color, .69))
-    gradient.addColorStop(.73, tint(color, .32))
-    gradient.addColorStop(1, tint(color, 0))
-    const falloff = ctx.createLinearGradient(root, 0, span, 0)
-    falloff.addColorStop(0, tint(color, .51))
-    falloff.addColorStop(.32, tint(color, .42))
-    falloff.addColorStop(.68, tint(color, .16))
-    falloff.addColorStop(1, tint(color, 0))
-
-    for (const [breadth, strength] of [[.93, .23], [.67, .34]]) {
-      ctx.fillStyle = falloff
-      ctx.globalAlpha = strength * alpha
-      ribbon(root, span, r, clock, breadth, 0, 0)
-    }
-    for (const [breadth, strength, curl, fork] of [
-      [.42, .66, 0, 0],
-      [.22, .57, 1.5, -.22],
-      [.18, .63, 2.6, .25],
-      [.09, .70, .7, .04],
-    ]) {
-      ctx.fillStyle = gradient
-      ctx.globalAlpha = strength * alpha
-      ribbon(root, span * (1 - Math.abs(fork) * .25), r, clock, breadth, curl, fork)
-    }
-  }
-
-  function ribbon(root, tip, r, clock, breadth, curl, fork) {
-    const count = 27
-    ctx.beginPath()
-    for (const side of [1, -1]) {
-      for (let i = 0; i <= count; i++) {
-        const t = (side === 1 ? i : count - i) / count
-        const air = Math.sin(t * 16 - clock * 5.2 + curl)
-        const eddy = Math.sin(t * 29 - clock * 8.3 + curl * 1.7 + side * 1.3)
-        const spine = (Math.sin(t * 9 - clock * 1.9 + curl) * .19 + air * .07) * Math.sin(t * 2.1) + fork * t
-        const spread = (1 - t) ** 1.32 * (.72 + .20 * Math.sin(t * Math.PI)
-          + t * (.17 * air + .10 * eddy))
-        const x = root + (tip - root) * t
-        const y = r * (spine + side * breadth * spread)
-        if (i === 0 && side === 1) ctx.moveTo(x, y)
-        else ctx.lineTo(x, y)
-      }
-    }
-    ctx.closePath()
-    ctx.fill()
-  }
-
-  function drawEmbers(index, r, span, time, clock, color, hot, alpha) {
-    const sparks = streams[index % streams.length]
-    for (const spark of sparks) {
-      const age = (spark.age + time * spark.speed) % 1
-      const x = r * .72 + age * (span * 1.15 - r * .72)
-      const dispersion = (.56 * (1 - age) + age * .83) * spark.spread
-      const turbulence = Math.sin(age * 10 - clock * 2.3 + spark.phase) * (.10 + age * .18)
-      const y = r * (dispersion + turbulence)
-      if (x * x + y * y < r * r) continue
-      const life = Math.min(1, age * 20) * (1 - age) ** 1.45
-      const size = (.42 + spark.size ** 3 * 1.87) * (1 - age * .46)
-      ctx.globalAlpha = alpha * life * (.27 + spark.light * .69)
-      ctx.fillStyle = spark.light > .67 ? hot : color
-      ctx.fillRect(x, y, size * (1.5 + spark.speed * 7), size)
-    }
-  }
-
-  function drawOrbit(r, clock, color, hot, reveal, alpha) {
-    const limb = ctx.createLinearGradient(-r * 1.2, 0, r, 0)
-    limb.addColorStop(0, tint(hot, .88))
-    limb.addColorStop(.46, tint(color, .37))
-    limb.addColorStop(1, tint(color, .08))
-    ctx.globalAlpha = alpha
-    ctx.strokeStyle = limb
-    ctx.lineWidth = 1.1 + reveal * .6
-    ctx.beginPath()
-    ctx.arc(0, 0, r * 1.025, .52 * Math.PI, 1.49 * Math.PI)
-    ctx.stroke()
-    ctx.lineWidth = 4
-    ctx.globalAlpha = alpha * .12
-    ctx.stroke()
-
-    for (let i = 0; i < 2; i++) {
-      const plane = clock * (i === 0 ? .44 : -.30) + i * 1.2
-      const sweep = clock * (i === 0 ? 1.26 : -.84) + i
-      const minor = r * (.83 + .22 * Math.sin(clock * .67 + i * 1.65))
-      const major = r * (i === 0 ? 1.29 : 1.16)
-      ctx.globalAlpha = alpha * (i === 0 ? .73 : .37)
-      ctx.strokeStyle = color
-      ctx.lineWidth = i === 0 ? 1.05 : .7
-      ctx.beginPath()
-      ctx.ellipse(0, 0, major, minor, plane, sweep, sweep + Math.PI * 1.23)
-      ctx.stroke()
-
-      const a = sweep + Math.PI * 1.23
-      const px = major * Math.cos(a)
-      const py = minor * Math.sin(a)
-      const x = px * Math.cos(plane) - py * Math.sin(plane)
-      const y = px * Math.sin(plane) + py * Math.cos(plane)
-      ctx.fillStyle = hot
-      ctx.beginPath()
-      ctx.arc(x, y, i === 0 ? 1.95 : 1.35, 0, tau)
-      ctx.fill()
-    }
-  }
-
-  function drawConnector(project, target) {
-    const { x, y, r, color, reveal } = project
-    const { left, top, width: w, height: h, side, mobile, above } = target
-    const endX = mobile ? left + w * (x < width / 2 ? .24 : .76) : side === -1 ? left + w : left
-    const endY = mobile ? top + (above ? h : 0) : top + h * .5
-    const elbowX = mobile ? endX : endX - side * 26
-    const elbowY = mobile ? endY + (above ? 17 : -23) : endY
-    const distance = Math.hypot(elbowX - x, elbowY - y)
-    if (distance < r) return
-    const startX = x + (elbowX - x) * r * 1.09 / distance
-    const startY = y + (elbowY - y) * r * 1.09 / distance
-    const light = Math.min(1, reveal * 3.5)
-    ctx.strokeStyle = tint(color, light * .77)
-    ctx.lineWidth = 1
-    const length = Math.hypot(startX - elbowX, startY - elbowY) + Math.hypot(elbowX - endX, elbowY - endY)
-    ctx.setLineDash([length, length])
-    ctx.lineDashOffset = length * (1 - reveal)
-    ctx.beginPath()
-    ctx.moveTo(startX, startY)
-    ctx.lineTo(elbowX, elbowY)
-    ctx.lineTo(endX, endY)
-    ctx.stroke()
-    ctx.setLineDash([])
-    ctx.fillStyle = tint(color, light)
-    const markers = reveal > .84 ? [[startX, startY], [endX, endY]] : [[startX, startY]]
-    for (const [px, py] of markers) {
-      ctx.beginPath()
-      ctx.arc(px, py, 2.2, 0, tau)
-      ctx.fill()
-    }
   }
 
   function draw(projects, config) {
     ctx.clearRect(0, 0, width, height)
     plasma?.clearRect(0, 0, width, height)
+    drawChart()
     drawSky(config)
     for (const project of projects) {
       if (project.visible) drawComet(project, config.time)
     }
-    if (config.target) drawConnector(config.active, config.target)
   }
 
   return { resize, draw }
