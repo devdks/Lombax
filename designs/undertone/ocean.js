@@ -1,7 +1,9 @@
 import * as THREE from 'three'
+import { jellyfish } from './jellyfish.js'
 
 const common = /* glsl */ `
-uniform float t, kind, beat;
+uniform float t, kind, beat, ribs;
+uniform vec3 bellShape;
 uniform vec2 pluck;
 uniform vec3 waves, cool, warm, edge;
 const float TAU = 6.2831853;
@@ -28,16 +30,24 @@ varying vec2 v;
 varying vec3 pos;
 float breathe() { return sin(t*1.52+.45*sin(t*1.52))*.062-beat*.122; }
 vec3 dome(float a, float h) {
-  float ribs = kind==1. ? 12. : (kind==2. ? 24. : 16.);
   float scallop = cos(a*ribs);
-  float q = h * (kind==1. ? 2.08 : (kind==2. ? 1.54 : 1.86));
+  float q = h * bellShape.z;
   float rim = pow(h, 6.);
-  float r = sin(q)*(1.79 + .18*kind - (kind==1. ? .49 : 0.));
+  float r = sin(q)*bellShape.x;
   r *= 1. + breathe()*h + .014*sin(3.*a+1.4*t)*h
     + (.012*h+.045*rim)*scallop + .012*rim*sin(a*ribs*4.+t);
-  float y = (cos(q)-.1) * (kind==1. ? 1.59 : (kind==2. ? .96 : 1.35));
+  float y = (cos(q)-.1)*bellShape.y;
   y += (1.-h)*(-breathe()) + h*(.075*sin(a*3.+t)+.04*cos(5.*a-t))
     + rim*(.082*scallop+.027*sin(a*ribs*4.+t));
+  if (kind==3.) {
+    // Eight cupped petals, each with a luminous eye at the end.
+    r *= 1.+.18*scallop*h*h;
+    y += h*h*(.27*scallop+.16*sin(a*8.+t*1.6));
+  } else if (kind==4.) {
+    // A pinched waist opens into a second fluted skirt.
+    r *= 1.-.33*exp(-pow(abs(h-.73)*8.,2.))+.34*rim;
+    y += .18*rim*scallop;
+  }
   return vec3(r*cos(a), y, r*sin(a));
 }
 void place(vec3 p) {
@@ -64,7 +74,6 @@ void main() {
   vec3 eye=normalize(-pos);
   float rim=1.-abs(dot(normal,eye));
   float h=v.y;
-  float ribs=kind==1.?12.:(kind==2.?24.:16.);
   float a=v.x*ribs;
   vec2 p=vec2(a,h*8.);
   float cells=noise(p*2.7+.3*sin(t*.4+p));
@@ -91,6 +100,15 @@ void main() {
   col+=mix(warm,vec3(1.),.43)*(veins*(.25+.46*h)+threads*.72+pearls*.86+seam*.62);
   col+=edge*1.15*smoothstep(.97,.998,h);
   col+=warm*pow(1.-h,3.)*.92;
+  if(kind==3.) {
+    vec2 eyelet=vec2(fract(a+.5)-.5,(h-.78)*1.6);
+    float ring=length(eyelet);
+    col+=edge*(1.-smoothstep(.0,.032,abs(ring-.19)));
+    col+=warm*1.23*(1.-smoothstep(.02,.13,ring));
+  } else if(kind==4.) {
+    float comb=line(a,.18)*line(22.*h-t*.8,.21)*smoothstep(.13,.41,h);
+    col+=edge*(comb+.48*line(1.7*(h-.73),.032));
+  }
   col+=pulse(h*.6)*(vec3(.22)+warm*.56);
   float arc=cos(TAU*(v.x-pluck.x));
   col+=smoothstep(.88,1.,arc)*pluck.y*(.43+.64*veins)*edge;
@@ -124,12 +142,23 @@ void main(){
     p+=fold*side*flare*(1.+.093*sin(pleat*2.));
     p+=vec3(-fold.z,0,fold.x)*flare*(lobe*.57+sin(pleat)*side*side*.48);
     p.y+=side*.042*sin(2.*pleat);
+    if(kind==3.) p+=radial*(.77*sin(s*3.14));
+    if(kind==4.) {
+      float twist=a+d*2.-t*.62;
+      p+=vec3(cos(twist),0,sin(twist))*.48*smoothstep(0.,.9,d);
+    }
     travel=.38+d*.36;
   #else
     p=root;
     p+=radial*(.36*sin(d*1.33+seed*7.-t*.62)+.55*sin(d*.91+seed*2.))*smoothstep(0.,1.4,d);
     p+=tangent*(.28*sin(u+a)+.16*cos(3.2*d-t+a))*smoothstep(0.,1.,d);
     p+=radial*.036*sin(9.*d+a-t)*s;
+    if(kind==3.) {
+      float bead=pow(.5+.5*cos(s*88.),5.);
+      width+=.046*bead;
+      p+=tangent*.12*sin(d*7.-t)*smoothstep(0.,.6,d);
+    }
+    if(kind==4.) p+=tangent*.46*sin(d*1.7-t*.5)*smoothstep(0.,.7,d);
     travel=.6+d*.36;
   #endif
   p.y-=d;
@@ -163,6 +192,7 @@ void main(){
     float power=.13+.33*rim+.37*hem+.18*silk+.23*lace;
   #else
     float pearls=pow(.5+.5*sin(v.y*300.+seed*40.-t*3.),12.);
+    if(kind==3.) pearls=pow(.5+.5*cos(v.y*88.),5.);
     color+=edge*(.14+.7*pearls);
     float power=(1.-side*side)*(.48+seed*.51);
   #endif
@@ -186,23 +216,6 @@ void main() {
 }
 `
 
-const palettes = [
-  [
-    [0.09, 0.44, 1],
-    [1, 0.28, 0.49],
-    [0.43, 0.98, 1],
-  ],
-  [
-    [0.56, 0.12, 0.43],
-    [1, 0.32, 0.06],
-    [1, 0.83, 0.38],
-  ],
-  [
-    [0.02, 0.52, 0.52],
-    [0.45, 0.32, 1],
-    [0.47, 1, 0.77],
-  ],
-]
 export function ocean(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: false })
   const finish = waterGlow(renderer)
@@ -213,6 +226,8 @@ export function ocean(canvas) {
   scene.add(animal)
   const uniforms = {
     kind: { value: 0 },
+    ribs: { value: 0 },
+    bellShape: { value: new THREE.Vector3() },
     t: { value: 0 },
     beat: { value: 0 },
     aspect: { value: 1 },
@@ -261,7 +276,8 @@ export function ocean(canvas) {
     const geo = new THREE.InstancedBufferGeometry().copy(
       new THREE.PlaneGeometry(1, 1, frill ? 18 : 1, frill ? 308 : 154),
     )
-    const strands = new THREE.InstancedBufferAttribute(new Float32Array(4 * (frill ? 10 : 112)), 4)
+    const capacity = Math.max(...jellyfish.map((fish) => (frill ? fish.arms : fish.hairs)))
+    const strands = new THREE.InstancedBufferAttribute(new Float32Array(4 * capacity), 4)
     geo.setAttribute('strand', strands)
     layer(animal, geo, trailVertex, trailFragment, {
       defines: frill ? { FRILL: 1 } : {},
@@ -277,15 +293,18 @@ export function ocean(canvas) {
   const random = (i) => (((Math.sin(i * 12.9898 + 9.4) * 43758.5453) % 1) + 1) % 1
   function select(kind) {
     uniforms.kind.value = kind
-    const palette = palettes[kind]
+    const fish = jellyfish[kind]
+    uniforms.ribs.value = fish.ribs
+    uniforms.bellShape.value.fromArray(fish.bell)
+    const palette = fish.palette
     for (const [i, key] of ['cool', 'warm', 'edge'].entries()) uniforms[key].value.fromArray(palette[i])
     for (const geo of [hair, arms]) {
       const frill = geo === arms
-      const count = (geo.instanceCount = (frill ? [7, 5, 10] : [88, 64, 112])[kind])
+      const count = (geo.instanceCount = frill ? fish.arms : fish.hairs)
       const strand = geo.getAttribute('strand')
       for (let i = 0; i < count; i++) {
-        const length = frill ? (2.55 + random(i) * 2.65) * [1, 1.13, 0.69][kind] : 1.1 + random(i + 55) * 6.8
-        const width = frill ? [0.36, 0.44, 0.28][kind] : 0.005 + random(i + 12) ** 4 * 0.022
+        const length = frill ? (2.55 + random(i) * 2.65) * fish.length : 1.1 + random(i + 55) * 6.8
+        const width = frill ? fish.width : 0.005 + random(i + 12) ** 4 * 0.022
         strand.setXYZW(i, ((i + 0.32 * random(i + 9)) * Math.PI * 2) / count, length, width, random(i + 32))
       }
       strand.needsUpdate = true

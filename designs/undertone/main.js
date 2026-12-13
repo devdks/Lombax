@@ -1,9 +1,10 @@
+import { jellyfish } from './jellyfish.js'
+import { playNote, playPhrase } from './voices.js'
 import { ocean } from './ocean.js'
 
 const get = (id) => document.getElementById(id)
 const canvas = document.querySelector('canvas')
-const species = ['Velaria', 'Sola', 'Nerine']
-const colors = ['#92eeff', '#ffdb91', '#8bffde']
+
 const preference = matchMedia('(prefers-reduced-motion: reduce)')
 let paused = preference.matches
 let view
@@ -16,50 +17,36 @@ try {
   get('motion').hidden = true
 }
 
-// Short overlapping envelopes let the last chord ring out as the next one arrives.
-const scales = [
-  [50, 57, 62, 64, 69, 73, 76, 81],
-  [45, 52, 57, 60, 64, 67, 72, 76],
-  [41, 48, 55, 60, 64, 67, 69, 72],
-]
 let sound,
   master,
   limiter,
   note = 0,
   lastSound = -Infinity
-function ring(frequency, start, gain) {
-  for (const [ratio, volume] of [
-    [1, 0.107],
-    [2.003, 0.022],
-    [3.99, 0.007],
-  ]) {
-    const oscillator = sound.createOscillator()
-    const envelope = sound.createGain()
-    oscillator.frequency.value = frequency * ratio
-    envelope.gain.setValueAtTime(0, start)
-    envelope.gain.linearRampToValueAtTime(volume * gain, start + 0.046)
-    envelope.gain.exponentialRampToValueAtTime(0.00001, start + 4.8 / Math.sqrt(ratio))
-    oscillator.connect(envelope).connect(master)
-    oscillator.start(start)
-    oscillator.stop(start + 5)
+// Fade the previous voice, including any notes still scheduled in its phrase.
+function setVoice(enabled) {
+  if (master) {
+    const previous = master
+    previous.gain.setTargetAtTime(0, sound.currentTime, 0.014)
+    setTimeout(() => previous.disconnect(), 150)
+    master = null
+  }
+  if (enabled) {
+    master = sound.createGain()
+    master.connect(limiter)
+    lastSound = -Infinity
   }
 }
+
 function chord() {
   if (!master || sound.currentTime - lastSound < 0.12) return
-  const now = (lastSound = sound.currentTime)
-  const scale = scales[current]
+  lastSound = sound.currentTime
   const root = [0, 2, 1, 3, 2, 0, 1, 2][note++ % 8]
-  for (const [i, step] of [0, 2, 3, 4].entries()) {
-    const start = now + 0.086 * i
-    const frequency = 440 * 2 ** ((scale[root + step] - 69) / 12)
-    ring(frequency, start, 1 / (1 + i * 0.36))
-  }
+  playPhrase(master, jellyfish[current], root, lastSound)
 }
 get('audio').onclick = async () => {
   const button = get('audio')
   if (master) {
-    master.gain.setTargetAtTime(0, sound.currentTime, 0.025)
-    master = null
+    setVoice(false)
   } else {
     if (!sound) {
       sound = new AudioContext()
@@ -67,8 +54,7 @@ get('audio').onclick = async () => {
       limiter.connect(sound.destination)
     }
     await sound.resume()
-    master = sound.createGain()
-    master.connect(limiter)
+    setVoice(true)
     pulse()
   }
   button.setAttribute('aria-pressed', String(!!master))
@@ -86,7 +72,7 @@ let waves = [-10, -10, -10]
 let pluck = [0, 0]
 function turn(delta) {
   // The rib facing the camera passes the picking point once per angular division.
-  const ribs = [16, 12, 24][current]
+  const ribs = jellyfish[current].ribs
   const division = (Math.PI * 2) / ribs
   const angle = yaw + 0.08 * time
   const rib = Math.round((angle + delta) / division)
@@ -94,7 +80,7 @@ function turn(delta) {
   if (!master || rib === Math.round(angle / division) || sound.currentTime - lastSound < 0.055) return
   lastSound = sound.currentTime
   const pitchIndex = ((rib % 8) + 8) % 8
-  ring(440 * 2 ** ((scales[current][pitchIndex] - 69) / 12), lastSound, 0.84)
+  playNote(master, jellyfish[current], pitchIndex, lastSound, 0.84)
   pluck = [rib / ribs + 0.25, 1]
 }
 function draw(now) {
@@ -161,12 +147,13 @@ function pulse() {
 get('pulse').onclick = pulse
 function select(index) {
   pluck[1] = 0
-  current = (index + species.length) % species.length
+  current = (index + jellyfish.length) % jellyfish.length
   note = 0
   pitch = yaw = 0
-  document.querySelector('h2').textContent = species[current]
+  document.querySelector('h2').textContent = jellyfish[current].name
   get('number').textContent = '0' + (current + 1)
-  document.body.style.setProperty('--ice', colors[current])
+  document.body.style.setProperty('--ice', jellyfish[current].accent)
+  if (master) setVoice(true)
   view?.select(current)
   waves.fill(-10)
   update()
@@ -186,7 +173,7 @@ window.addEventListener('keydown', (event) => {
   }
   if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
     event.preventDefault()
-    turn(((event.key === 'ArrowLeft' ? -1 : 1) * Math.PI * 2) / [16, 12, 24][current])
+    turn(((event.key === 'ArrowLeft' ? -1 : 1) * Math.PI * 2) / jellyfish[current].ribs)
     update()
   }
   if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
@@ -225,5 +212,6 @@ new ResizeObserver(() => {
   view?.resize()
   update()
 }).observe(canvas)
+get('total').textContent = String(jellyfish.length).padStart(2, '0')
 select(0)
 setPaused(paused)
