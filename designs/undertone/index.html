@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#020921">
+  <meta name="description" content="Play three imaginary jellyfish with light and sound. Turn each creature and send a chord through its tentacles.">
+  <title>Undertone — An underwater instrument</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main>
+    <canvas aria-hidden="true"></canvas>
+    <header>
+      <a href="../" aria-label="Back to vault"><svg viewBox="0 0 32 20"><path d="M31 10H2m9-8-9 8 9 8"/></svg>Vault</a>
+      <h1>Undertone</h1>
+      <div class="tools">
+        <button id="audio" aria-pressed="false" aria-label="Sound">
+          <svg viewBox="0 0 27 24"><path d="M2 9v6m6-11v16M14 1v22m6-18v14m6-10v6"/></svg>
+          <span>Sound off</span>
+        </button>
+        <button id="motion" aria-label="Pause motion"><svg viewBox="0 0 20 20"><path d="M6 3v14m8-14v14"/></svg></button>
+      </div>
+    </header>
+    <section class="selector" aria-label="Choose a jellyfish">
+      <h2 aria-live="polite">Velaria</h2>
+      <nav aria-label="Jellyfish">
+        <button id="prev" aria-label="Previous jellyfish"><svg viewBox="0 0 32 20"><path d="M31 10H2m9-8-9 8 9 8"/></svg></button>
+        <span id="number">01</span><i></i><span>03</span>
+        <button id="next" aria-label="Next jellyfish"><svg viewBox="0 0 32 20"><path d="M1 10h29m-9-8 9 8-9 8"/></svg></button>
+      </nav>
+    </section>
+    <div class="play">
+      <button id="pulse" aria-label="Pulse" aria-keyshortcuts="Space">
+        <svg viewBox="-70 -70 140 140" aria-hidden="true"></svg>
+        <span>Pulse</span>
+      </button>
+    </div>
+    <p id="guide">Drag to turn <b>✧</b> Tap to pulse</p>
+    <div class="fallback" hidden>3D needs WebGL 2. You can still play each voice.</div>
+    <noscript>Enable JavaScript to play Undertone.</noscript>
+  </main>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

@@ -70,7 +70,10 @@ export function mountCometVault(previewArt) {
   const groups = fields.map((field, index) => {
     const start = index * 4 + 1
     const end = Math.min(plates.length, start + 3)
-    const range = String(start).padStart(2, '0') + '–' + String(end).padStart(2, '0')
+    const first = String(start).padStart(2, '0')
+    const range = start === end ? first : first + '–' + String(end).padStart(2, '0')
+    const label = field.querySelector('[data-field-label]')
+    if (label && start === end) label.textContent = 'Plate'
     field.querySelectorAll('[data-field-range]').forEach(label => { label.textContent = range })
     const action = field.querySelector('.sky-scroll')
     if (fields[index + 1]) {
